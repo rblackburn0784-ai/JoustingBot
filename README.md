@@ -1,3 +1,16 @@
+## v2.9.8a — PostgreSQL & Persistent Database
+
+Introduces a versioned shared PostgreSQL schema, invitation-only account
+storage, one-knight-per-account constraints, initial gameplay persistence
+tables and transactional migrations. No legacy JSON import; no live gameplay
+or public account registration. Existing local bot remains v2.9.7a gameplay.
+
+Production foundation hosting now requires a database connection and
+successful schema initialization. See [PostgreSQL setup](docs/postgres-v298a.md).
+The container smoke test now retries startup connection resets.
+
+---
+
 ## v2.9.8 — Railway Deployment Foundations
 
 **Current foundation release:** v2.9.8. Existing local bot gameplay remains v2.9.7a.

@@ -8,7 +8,7 @@ import logging
 import os
 from typing import Mapping
 
-VERSION = "2.9.8"
+VERSION = "2.9.8a"
 LOG = logging.getLogger("joust.hosting")
 
 
@@ -70,6 +70,16 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     logging.basicConfig(level=logging.INFO)
     settings = Settings.from_env(os.environ)
+    dsn = os.environ.get("DATABASE_URL")
+    if settings.environment == "production" and not dsn:
+        raise SystemExit("DATABASE_URL required for production")
+    if dsn:
+        from db.migrate import initialize
+        try:
+            version = initialize(dsn)
+        except Exception as exc:
+            raise SystemExit(f"Database initialization failed ({type(exc).__name__})") from None
+        LOG.info("PostgreSQL schema version=%s", version)
     LOG.info("Jousting %s: %s foundation; gameplay and registration disabled",
              VERSION, settings.environment)
     with ThreadingHTTPServer(("0.0.0.0", settings.port), Handler) as server:
