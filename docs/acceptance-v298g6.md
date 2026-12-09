@@ -38,3 +38,5 @@ Remaining known limitations: no website auth endpoints, no public cinematic
 broadcast, suspended entrants may block a tournament, no automatic reset
 executor, no automatic backup on ineligible workspace, advanced event
 creation UI and complete live visual acceptance outstanding.
+
+The CI restore drill uses PostgreSQL 18's pg_dump and pg_restore in a disposable service container, restoring a seeded schema into a separate test database and verifying identity, ledger, replay and progression. It does not back up or restore the Railway production database.
