@@ -1,3 +1,11 @@
+## v2.9.8g3 — Tournaments & Noble Houses
+
+Shared PostgreSQL tournament brackets, admin-only execution, idempotent
+competitive rewards, House membership/captaincy and verified Circuit
+standings. Schema 4; private QA only. See [circuit integration](docs/circuit-v298g3.md).
+
+---
+
 ## v2.9.8g2 — Horse Care, Injuries & Specialist Training
 
 Original grooming, bond bonuses, paid injury care and four specialist drills

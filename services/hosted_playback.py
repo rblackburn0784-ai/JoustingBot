@@ -47,7 +47,7 @@ def prepare(journal):
     prepared = SimpleNamespace(arena_key=arena,mode=journal["mode"],guild_id=None,
         fighter_a=a,fighter_b=b,horse_a=horse("a",a),horse_b=horse("b",b),
         knight_a=SimpleNamespace(name=a.knight_name),knight_b=SimpleNamespace(name=b.knight_name),
-        scorecard_injuries=counts)
+        scorecard_injuries=counts,intro_event_type=journal.get("intro_event_type",""))
     return result,prepared
 
 
@@ -60,6 +60,8 @@ def final_embed(journal,result,note=""):
     wounds=journal.get("injuries",[])
     if wounds:
         e.add_field(name="New injuries",value="\n".join(f"{'Red' if w['user_id']==a['user_id'] else 'Blue'}: {w['key'].replace('_',' ')}" for w in wounds)[:1000],inline=False)
+    if journal.get("tournament_tiebreak"):
+        e.add_field(name="Marshal decision",value=f"Knight #{journal['advancing_knight_id']} advances by seeded tiebreak.",inline=False)
     if note:
         e.add_field(name="Playback",value=note,inline=False)
     e.set_footer(text="Match ID: "+str(journal["id"]))

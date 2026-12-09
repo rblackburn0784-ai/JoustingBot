@@ -10,6 +10,7 @@ import io
 import logging
 from uuid import uuid4
 from services.drills import DRILLS
+from services.tournaments import pending
 from services.injuries import TREATMENTS
 from dataclasses import dataclass, field
 
@@ -26,8 +27,8 @@ from services.training import OPPONENTS
 
 LOG = logging.getLogger("joust.menu")
 PAGE_SIZE = 20
-VERSION = "2.9.8g2"
-FUTURE = ("Tournaments & Noble Houses", "Titles & daily objectives", "Administration")
+VERSION = "2.9.8g3"
+FUTURE = ("Titles & daily objectives", "Administration")
 
 
 def item_names(gear):
@@ -96,6 +97,8 @@ class Session:
         profile = await asyncio.to_thread(self.profile,actor)
         rows = await asyncio.to_thread(self.challenges,actor) if page=="challenges" and profile else []
         detail = await asyncio.to_thread(self.store.challenge_view,actor,state["cid"]) if page=="challenge" and profile else None
+        if page in ("tournaments","houses","circuit","champions"):
+            detail = await asyncio.to_thread(self.store.circuit_view,actor)
         self.revision += 1
         view = Menu(self,self.revision,page,state,profile,rows,detail)
         embed = view.embed
@@ -263,9 +266,9 @@ class Menu(discord.ui.View):
                 +"\nChoose a section below. Progress is shared with the future website.")
             pages = [("Knight","knight"),("Royal Stables","stable"),("Equipment","gear"),("Shop","shop"),
                 ("Arenas","arenas"),("Training Yard","training"),("Challenges","challenges"),
-                ("Infirmary","injuries"),("Match replay","replay"),("Account","account"),("Coming soon","future")]
+                ("Infirmary","injuries"),("Match replay","replay"),("Account","account"),("Tournaments","tournaments"),("Noble Houses","houses"),("Grand Circuit","circuit"),("Coming soon","future")]
             for i,(label,page) in enumerate(pages):
-                self.button(label,page,{},row=i//4)
+                self.button(label,page,{},row=i//5)
             def toggle(actor):
                 self.session.reduced_motion = not self.session.reduced_motion
                 return "Reduced motion "+("enabled." if self.session.reduced_motion else "disabled.")
@@ -279,6 +282,14 @@ class Menu(discord.ui.View):
         if self.page=="future":
             self.text("Under development","\n".join("• "+name for name in FUTURE)+"\nThese features are not yet available in hosted QA.")
             self.art = {"screen":"tournament"}
+            return
+        if self.page in ("tournaments","houses","circuit","champions"):
+            self.circuit_page()
+            return
+        if self.page=="tournament_cancel":
+            self.text("Cancel tournament?","Only events without a completed bout may be cancelled.")
+            self.button("Confirm cancellation","tournaments",{},lambda actor:store.cancel_event(actor,s["event"]) or "Event cancelled.",row=2)
+            self.button("Back","tournaments",{},row=3)
             return
         if self.page=="account":
             self.text("Account","Your verified Discord identity maps to one permanent account.\nUse /lists link_web to request a private website linking token. Website login and password recovery are not open yet.")
@@ -461,6 +472,84 @@ class Menu(discord.ui.View):
                 lambda actor,values:self.result_notice(store.replay(actor,values["id"])),"replay",{})
             return
         self.text("Unavailable","Return to the main menu.")
+
+    def circuit_page(self):
+        d=self.detail or {"event":None,"houses":[],"names":{},"kid":None,"admin":False,"standings":[],"champions":[]}
+        store=self.session.store
+        kid=d["kid"]
+        names=d["names"]
+        name=lambda k:names.get(k,f"Knight #{k}")
+        if self.page=="tournaments":
+            self.art={"screen":"tournament"}
+            self.text("Tournament Hall","Joining consents to admin-run bouts using saved preferred tactics. Injuries, gear and competitive rewards apply.")
+            self.button("Champions Hall","champions",{},row=3)
+            self.button("Grand Circuit","circuit",{},row=3)
+            if kid:
+                self.tactic_form("Preferred tactics","tournaments",{},lambda actor,plan:store.set_tactics(actor,plan) or "Tournament tactics saved.")
+            e=d["event"]
+            if not e:
+                if d["admin"]:
+                    fields=[("name","Event name","King's Cup",None,50),("size","Size: 4 or 8","4","4",1),
+                        ("format","knockout or league","knockout","knockout",8),("seeding","random or ranked","random","random",6),
+                        ("checkin","Check-in required: yes or no","no","no",3)]
+                    def create(actor,v):
+                        fmt={"knockout":"single_elimination","league":"round_robin"}.get(v["format"].lower())
+                        if v["checkin"].lower() not in ("yes","no"):raise GameplayError("Use yes or no for check-in.")
+                        store.create_event(actor,v["name"],int(v["size"]),fmt,v["seeding"].lower(),v["checkin"].lower()=="yes")
+                        return "Tournament created."
+                    self.form("Create event","Create tournament",fields,create,"tournaments",{})
+                self.embed.add_field(name="Status",value="No active event.")
+                return
+            eid=e["id"]
+            self.embed.add_field(name=e["name"],value=f"{e['status'].title()} • {len(e['entrants'])}/{e['size']} riders • {e['format'].replace('_',' ')}",inline=False)
+            if e["entrants"]:
+                self.embed.add_field(name="Entrants",value=" · ".join(name(k)+(" ✓" if k in e["checked_in"] else "") for k in e["entrants"]),inline=False)
+            if e["status"]=="registration":
+                for label,action,disabled in (("Join","join",kid is None or kid in e["entrants"]),("Withdraw","leave",kid not in e["entrants"]),("Check in","checkin",not e["require_checkin"] or kid not in e["entrants"] or kid in e["checked_in"])):
+                    self.button(label,"tournaments",{},lambda actor,a=action:store.registration(actor,eid,a) or "Registration updated.",row=1,disabled=disabled)
+                if d["admin"]:self.button("Start","tournaments",{},lambda actor:store.start_event(actor,eid) or "Event started.",row=2)
+            else:
+                lines=[f"R{i+1}.{j+1}: {name(p['a']) if p['a'] else 'TBD'} vs {name(p['b']) if p['b'] else 'TBD'}"+(f" — {name(p['winner'])} advances" if p["winner"] else "") for i,rnd in enumerate(e["rounds"]) for j,p in enumerate(rnd)]
+                # A league has up to 28 fixtures; paginate instead of truncating.
+                part,page,last=page_rows(lines,self.state.get("page",0))
+                self.embed.add_field(name=f"Bracket / fixtures ({page+1}/{last+1})",value="\n".join(part)[:1000],inline=False)
+                ready=pending(e)
+                if ready and d["admin"]:
+                    self.button("Run next bout","tournaments",{},lambda actor:self.result_notice(store.next_bout(actor,eid,ready["match"]["id"])),row=2)
+                self.pager(page,last)
+            if d["admin"] and not any(p["status"]=="complete" for rnd in e["rounds"] for p in rnd):
+                self.button("Cancel event","tournament_cancel",{"event":eid},row=2)
+            return
+        if self.page=="houses":
+            self.text("Noble Houses","Honorary Houses. One membership per knight, maximum 12 Houses and 50 members each.")
+            self.art={"screen":"tournament"}
+            mine=next((h for h in d["houses"] if any(m["id"]==kid for m in h["members"])),None)
+            selected=next((h for h in d["houses"] if h["id"]==self.state.get("house")),None)
+            self.select("Inspect House",[(h["name"],h["id"],f"{len(h['members'])} members") for h in d["houses"]],lambda v:self.go("houses",house=int(v)))
+            if selected:
+                self.embed.add_field(name=selected["name"],value=f"Captain: {name(selected['captain'])} • {len(selected['members'])} members\n"+" · ".join(m["name"] for m in selected["members"])[:800],inline=False)
+                if kid and not mine:self.button("Join House","houses",{},lambda actor:store.house_action(actor,"join",selected["id"]) or "Joined House.",row=2)
+            if kid and not mine:
+                self.form("Found House","Found a Noble House",[("name","House name","House of the Lion",None,32)],
+                    lambda actor,v:store.house_action(actor,"create",v["name"]) or "House founded.","houses",{},row=2)
+            if mine:
+                self.embed.add_field(name="Your House",value=mine["name"])
+                self.button("Leave House","houses",{},lambda actor:store.house_action(actor,"leave") or "House left.",row=2)
+                if mine["captain"]==kid and len(mine["members"])>1:
+                    self.form("Transfer captain","Transfer captaincy",[("id","Member knight ID","See roster IDs",None,19)],
+                        lambda actor,v:store.house_action(actor,"transfer",int(v["id"])) or "Captaincy transferred.","houses",{},row=2)
+                    self.embed.add_field(name="Member IDs",value=" · ".join(f"{m['name']} #{m['id']}" for m in mine["members"])[:1000],inline=False)
+            return
+        if self.page=="champions":
+            self.art={"screen":"trophy_cabinet"}
+            self.text("Hall of Champions","\n".join(f"{a['name']} — {name(a['champion'])} ({a['date']})" for a in d["champions"]) or "No verified champions yet.")
+            self.button("Tournament Hall","tournaments",{},row=3)
+            return
+        self.art={"screen":"tournament"}
+        self.text("Grand Circuit","42-day seasons. Verified tournament bouts only; no additional gold or power.")
+        self.embed.add_field(name="Rider standings",value="\n".join(f"{i+1}. {a['name']} — {a['points']} pts" for i,a in enumerate(d["standings"][:10])) or "No results yet.",inline=False)
+        self.embed.add_field(name="House standings",value="\n".join(f"{i+1}. {a['name']} — {a['points']} pts" for i,a in enumerate(d.get("house_standings",[])[:10])) or "No results yet.",inline=False)
+        self.button("Champions Hall","champions",{},row=3)
 
     @staticmethod
     def result_notice(journal):

@@ -18,7 +18,7 @@ from discord import app_commands
 
 from db.migrate import initialize
 from services.identity import canonical_discord_id
-from services.shared_combat import CombatStore
+from services.shared_circuit import CircuitStore
 from services.shared_gameplay import GameplayError
 from services.character_rules import STATS, HORSE_STATS
 from services.equipment import ITEMS
@@ -29,7 +29,7 @@ from services.tactics import TacticPlan
 from services.shared_replay import playback_frames
 
 LOG = logging.getLogger("joust.hosted")
-VERSION = "2.9.8g2"
+VERSION = "2.9.8g3"
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -341,7 +341,7 @@ def run_gateway(env=None):
     thread = threading.Thread(target=server.serve_forever,daemon=True)
     thread.start()
     try:
-        HostedClient(policy,CombatStore(dsn),ready).run(token,log_handler=None)
+        HostedClient(policy,CircuitStore(dsn),ready).run(token,log_handler=None)
     finally:
         ready.clear()
         server.shutdown()
