@@ -1,3 +1,13 @@
+## v2.9.8d — Combat Transactions & Exploit Prevention
+
+Shared PostgreSQL competitive challenges, private tactics, persistent cooldowns,
+server-generated Combat 2.0 results, atomic rewards and injury journals,
+and all twelve NPC trainers. Participant-only replay; repeated acceptance
+returns the saved result. See [combat integration](docs/combat-v298d.md).
+Hosted gameplay remains disabled pending remaining parity and adapters.
+
+---
+
 ## v2.9.8c — Shared Gameplay Services
 
 First shared character, stable, equipment and progression service slice.

@@ -8,7 +8,7 @@ import logging
 import os
 from typing import Mapping
 
-VERSION = "2.9.8c"
+VERSION = "2.9.8d"
 LOG = logging.getLogger("joust.hosting")
 
 
