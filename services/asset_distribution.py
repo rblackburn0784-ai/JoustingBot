@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import tempfile
 from urllib.parse import urlsplit, quote
+from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
 from PIL import Image
@@ -37,6 +38,16 @@ EXTRA = (
 
 class AssetError(ValueError):
     pass
+
+
+class AssetDownloadError(AssetError):
+    """Safe public object diagnostic; never includes response bodies or headers."""
+    def __init__(self, url, status):
+        path = urlsplit(url).path
+        # Only the public manifest or content-addressed filename may be logged.
+        match = re.search(r"(?:^|/)(manifest\.json|objects/[0-9a-f]{64}\.png)$", path)
+        label = match.group(1) if match else "artwork object"
+        super().__init__(f"{status} for {label}")
 
 
 def allowed_path(path):
@@ -167,8 +178,15 @@ class NoRedirect(HTTPRedirectHandler):
 
 def fetch(url,limit):
     request = Request(url,headers={"User-Agent":"JoustingBot-Assets/2.9.8e"})
-    with build_opener(NoRedirect()).open(request,timeout=20) as response:
-        data = response.read(limit+1)
+    try:
+        with build_opener(NoRedirect()).open(request,timeout=20) as response:
+            data = response.read(limit+1)
+    except HTTPError as exc:
+        code = exc.code
+        exc.close()
+        raise AssetDownloadError(url, f"HTTP {code}") from None
+    except (URLError, TimeoutError):
+        raise AssetDownloadError(url, "Network failure") from None
     if len(data)>limit:
         raise AssetError("Artwork download exceeds size limit")
     return data
@@ -212,15 +230,22 @@ def hydrate(root,origin,pin,*,reader=fetch):
     installed,cached = 0,0
     with tempfile.TemporaryDirectory(prefix="joust-art-") as tmp:
         pending = []
+        staged_objects = {}
         for index,item in enumerate(entries):
             dest = safe_path(root,item["path"])
             if dest.is_file() and dest.stat().st_size==item["bytes"] and digest(dest.read_bytes())==item["sha256"]:
                 cached += 1
                 continue
-            data = reader(object_url(origin,item),item["bytes"])
-            verify_entry(data,item)
-            staged = Path(tmp)/str(index)
-            staged.write_bytes(data)
+            sha = item["sha256"]
+            staged = staged_objects.get(sha)
+            if staged is None:
+                data = reader(object_url(origin,item),item["bytes"])
+                verify_entry(data,item)
+                staged = Path(tmp)/str(index)
+                staged.write_bytes(data)
+                staged_objects[sha] = staged
+            else:
+                verify_entry(staged.read_bytes(),item)
             pending.append((staged,item))
         for staged,item in pending:
             dest = safe_path(root,item["path"])

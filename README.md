@@ -1,3 +1,12 @@
+## v2.9.8f — R2 startup diagnostics
+
+Artwork errors report the HTTP status and safe public object filename.
+The locked foundation may continue with bundled artwork when strict art
+is explicitly disabled. Full-art mode continues to fail closed. Duplicate
+manifest image hashes are downloaded only once per hydration.
+
+---
+
 ## v2.9.8f — Hosted Discord Bot (restricted QA adapter)
 
 Introduces an explicitly enabled, guild- and tester-allowlisted /lists

@@ -95,3 +95,21 @@ class ReplayTests(unittest.TestCase):
         journal["a"]["score"]+=1
         with self.assertRaises(ValueError):
             playback_frames(journal)
+
+
+class DownloadDiagnosticsTests(unittest.TestCase):
+    def test_http_status_and_safe_filename(self):
+        from unittest.mock import patch
+        from urllib.error import HTTPError
+        from services.asset_distribution import fetch,AssetDownloadError
+        url = ORIGIN+"/manifest.json"
+        with patch("services.asset_distribution.build_opener") as opener:
+            opener.return_value.open.side_effect = HTTPError(url,404,"secret body",None,None)
+            with self.assertRaisesRegex(AssetDownloadError,r"^HTTP 404 for manifest\.json$"):
+                fetch(url,100)
+
+    def test_object_filename_only(self):
+        from services.asset_distribution import AssetDownloadError
+        exc = AssetDownloadError(ORIGIN+"/objects/"+"a"*64+".png?secret=token", "HTTP 403")
+        self.assertIn("HTTP 403 for objects/",str(exc))
+        self.assertNotIn("secret",str(exc))

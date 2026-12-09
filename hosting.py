@@ -90,12 +90,17 @@ def main():
     if origin or pin:
         if not origin or not pin:
             raise SystemExit("Both artwork origin and manifest checksum are required")
-        from services.asset_distribution import hydrate
+        from services.asset_distribution import hydrate, AssetDownloadError
         try:
             art = hydrate(BASE,origin,pin)
         except Exception as exc:
-            raise SystemExit(f"Artwork hydration failed ({type(exc).__name__})") from None
-        LOG.info("Artwork cache: downloaded=%s cached=%s",art["downloaded"],art["cached"])
+            detail = str(exc) if isinstance(exc,AssetDownloadError) else type(exc).__name__
+            LOG.error("Artwork hydration failed: %s", detail)
+            if os.environ.get("JOUST_REQUIRE_FULL_ART")=="true":
+                raise SystemExit("Required artwork unavailable") from None
+            LOG.warning("Continuing locked foundation with bundled artwork; no gameplay enabled")
+        else:
+            LOG.info("Artwork cache: downloaded=%s cached=%s",art["downloaded"],art["cached"])
     report = audit_assets()
     LOG.info("Graphics: %s/%s installed; missing=%s invalid=%s",
              report["present"],report["expected"],report["missing"],len(report["errors"]))
