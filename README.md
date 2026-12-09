@@ -1,3 +1,11 @@
+## v2.9.8g2 — Horse Care, Injuries & Specialist Training
+
+Original grooming, bond bonuses, paid injury care and four specialist drills
+backed by PostgreSQL schema 3, with illustrated menu controls and transactional
+ownership, daily limits and treatment receipts. See [care integration](docs/care-v298g2.md).
+
+---
+
 ## v2.9.8g1 — Cinematic Jousting Experience
 
 Private hosted Discord playback of the saved authoritative match journal:

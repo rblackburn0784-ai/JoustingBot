@@ -8,6 +8,9 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+from uuid import uuid4
+from services.drills import DRILLS
+from services.injuries import TREATMENTS
 from dataclasses import dataclass, field
 
 import discord
@@ -23,8 +26,8 @@ from services.training import OPPONENTS
 
 LOG = logging.getLogger("joust.menu")
 PAGE_SIZE = 20
-VERSION = "2.9.8g1"
-FUTURE = ("Tournaments & Noble Houses", "Titles & daily objectives", "Horse care & paid treatment", "Administration")
+VERSION = "2.9.8g2"
+FUTURE = ("Tournaments & Noble Houses", "Titles & daily objectives", "Administration")
 
 
 def item_names(gear):
@@ -324,6 +327,9 @@ class Menu(discord.ui.View):
                 lambda v:("horse",s,lambda actor:store.set_coat(actor,hid,v) or "Appearance updated."))
             self.button("Bind horse","horse",s,lambda actor:store.bind_horse(actor,hid) or "Horse bound.",row=2,disabled=p["horse_id"]==hid)
             self.button("Horse equipment","gear",{"horse":hid},row=2)
+            bond = horse.get("bond",{})
+            self.embed.add_field(name="Bond",value=f"{bond.get('score',0)}/100 — {bond.get('rank','New Bond')}\n+1 obedience at 40 bond; +3 grooming/day, +2 per completed joust.",inline=False)
+            self.button("Groom horse","horse",s,lambda actor:f"Groomed. Bond: {store.groom(actor,hid)['score']}/100.",row=3,disabled=not bond.get("can_groom",True))
             self.button("Stable","stable",{},row=3)
             return
         if self.page in ("gear","shop"):
@@ -361,9 +367,39 @@ class Menu(discord.ui.View):
             self.button("Equipment" if shop else "Visit shop","gear" if shop else "shop",{},row=3)
             return
         if self.page=="injuries":
-            self.text("Infirmary","\n".join(f"• {w['key'].replace('_',' ').title()} — recovery {w['recovers_at']}" for w in p["injuries"]) or "No active injuries.")
-            self.art = {"screen":"injury"}
-            self.embed.add_field(name="Treatment",value="Natural recovery is active; paid treatments are planned for the next parity update.",inline=False)
+            self.text("Infirmary",f"Gold: **{p['gold']}**. Choose an active injury and doctor. Treatments can fail; minimum natural recovery is three hours.")
+            self.art={"screen":"injury"}
+            wounds=[w for w in p["injuries"] if "id" in w]
+            chosen=next((w for w in wounds if w["id"]==s.get("injury")),None)
+            self.embed.add_field(name="Active injuries",value=("\n".join(f"{w['key'].replace('_',' ').title()} ({w['details'].get('severity','unknown')}) — {w['recovers_at']}" for w in wounds) or "None")[:1000],inline=False)
+            self.select("Choose injury",[(w["key"].replace("_"," ").title(),w["id"],w["recovers_at"]) for w in wounds[:25]],
+                lambda v:self.go("injuries",injury=int(v)),row=0)
+            if chosen:
+                self.select("Choose doctor",[(v["name"],k,f"{v['cost']} gold; up to {v['hours']}h recovery reduction") for k,v in TREATMENTS.items()],
+                    lambda v:self.go("injuries",injury=chosen["id"],provider=v),row=1)
+                provider=s.get("provider")
+                if provider in TREATMENTS:
+                    tier=TREATMENTS[provider]
+                    token=uuid4()
+                    self.embed.add_field(name=tier["name"],value=f"{tier['cost']} gold • {tier['failure']}% failure risk • up to {tier['hours']}h reduction. Gold is spent even if treatment fails.",inline=False)
+                    def treat(actor):
+                        result=store.treat(actor,chosen["id"],provider,token)
+                        return f"{'Treatment successful' if result['success'] else 'Treatment failed'}. {result['hours_reduced']:.1f}h reduced; {result['gold']} gold remains." + (" One-bout relief ready." if result["support_ready"] else "")
+                    self.button("Confirm treatment","injuries",{},treat,row=2,style=discord.ButtonStyle.primary,disabled=p["gold"]<tier["cost"])
+            if p.get("support_ready"):
+                self.embed.add_field(name="Relief",value="One eligible competitive bout within 24 hours; no stacking.",inline=False)
+            return
+        if self.page=="drills":
+            status=p.get("drills",{"mastery":0,"available":list(DRILLS),"completed":0})
+            self.text("Specialist Training",f"Mastery: **{status['mastery']}** • {status['completed']}/4 attempted today (UTC). Cosmetic mastery only.")
+            self.art={"screen":"arena","arena":"royal_lists"}
+            for key,(label,ks,hs,target,desc) in DRILLS.items():
+                self.embed.add_field(name=label,value=f"{desc} Target {target}: {ks} + {hs} + d20.",inline=False)
+                def run(actor,k=key):
+                    result=store.run_drill(actor,k)
+                    return f"{result['name']}: {result['score']}/{result['target']} — {'Success' if result['success'] else 'Failed'}. Mastery {result['mastery']}."
+                self.button(label,"drills",{},run,row=2,disabled=key not in status["available"] or not p["horse_id"])
+            self.button("Training Yard","training",{},row=3)
             return
         if self.page=="training":
             arena=s.get("arena","royal_lists")
@@ -374,6 +410,7 @@ class Menu(discord.ui.View):
             self.select("Arena",[(a.name,k,"") for k,a in ARENAS.items()],lambda v:self.go("training",arena=v,npc=npc),row=1)
             self.embed.add_field(name="Selected",value=f"{next(n.name for n in OPPONENTS if n.key==npc)} — {ARENAS[arena].name}")
             self.tactic_form("Train with tactics","training",s,lambda actor,plan:self.result_notice(store.train(actor,npc,arena,plan)))
+            self.button("Specialist drills","drills",{},row=3)
             return
         if self.page=="challenges":
             self.text("Jousting Lists","Issue a challenge or open a pending challenge. Both riders must lock private tactics before the opponent accepts.")

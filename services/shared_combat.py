@@ -15,7 +15,8 @@ from services.arenas import ARENAS
 from services.combat import Fighter, run_single_match
 from services.economy_rules import STARTER, GOLD_PER_JOUST, GOLD_WIN_BONUS, GOLD_DRAW_BONUS
 from services.injuries import make_events, PENALTY_CAP
-from services.shared_gameplay import GameplayStore, GameplayError
+from services.shared_gameplay import GameplayError
+from services.shared_care import CareStore, bond_state, next_support
 from services.tactics import TacticPlan
 from services.training import (opponent, adaptive_tactics, TRAIN_COOLDOWN_SECONDS,
     TRAIN_XP_PER_BOUT, TRAIN_DAILY_XP_CAP)
@@ -38,7 +39,7 @@ def _plan(plan):
     return TacticPlan(**plan.as_dict())
 
 
-class CombatStore(GameplayStore):
+class CombatStore(CareStore):
     def _pair(self, conn, a, b):
         if type(a) is not int or type(b) is not int or a <= 0 or b <= 0 or a == b:
             raise GameplayError("Invalid opponent")
@@ -81,7 +82,7 @@ class CombatStore(GameplayStore):
             VALUES (%s,%s,%s) ON CONFLICT(knight_id,action_key)
             DO UPDATE SET available_at=EXCLUDED.available_at""",(kid,action,now+timedelta(seconds=seconds)))
 
-    def _fighter(self, conn, knight):
+    def _fighter(self, conn, knight, *, competitive=False):
         kid,realm,name,stats = knight
         mount,gear = conn.execute("SELECT horse_id,equipment FROM knight_loadouts WHERE knight_id=%s",(kid,)).fetchone()
         if not mount:
@@ -99,13 +100,21 @@ class CombatStore(GameplayStore):
             if stat in effective and stat not in affected:
                 effective[stat] = max(1,effective[stat]-1)
                 affected.add(stat)
+        support = next_support(conn,kid,self._now(conn)) if competitive else None
+        if support and affected:
+            # Preserve the original stat allocation order, not JSONB key order.
+            from services.character_rules import STATS
+            first = next(stat for stat in STATS if stat in affected)
+            effective[first] = stats[first]
+        bond = bond_state(conn,kid,hid,self._now(conn))
         fighter = Fighter(kid,name,horse_name,effective,details["stats"],
             gear["lance"],gear["armour"],gear["barding"],breed,
+            bond_bonus=bond["obedience_bonus"],
             **{slot+"_key":gear[slot] for slot in ("helm","shield","saddle","bridle","shoes")})
         side = {"user_id":kid,"knight":name,"horse":horse_name,"horse_id":str(hid),
             "horse_breed":breed,"horse_stats":details["stats"],"knight_stats":dict(stats),
             "effective_knight_stats":effective,"visual_coat":details.get("visual_coat"),
-            "gear":gear,"already_injured":bool(wounds)}
+            "gear":gear,"already_injured":bool(wounds),"bond_bonus":bond["obedience_bonus"],"support_token":support}
         return fighter,side
 
     def create_challenge(self, actor: int, opponent_account: int, arena: str) -> UUID:
@@ -181,6 +190,8 @@ class CombatStore(GameplayStore):
             if mode=="competitive":
                 own,foe = journal[seat]["score"],journal[other]["score"]
                 gold = GOLD_PER_JOUST + (GOLD_WIN_BONUS if own>foe else GOLD_DRAW_BONUS if own==foe else 0)
+                conn.execute("""UPDATE injury_treatments SET consumed_match=%s WHERE knight_id=%s
+                    AND support_ready AND consumed_match IS NULL""",(mid,kid))
             else:
                 day = now.astimezone(timezone.utc).replace(hour=0,minute=0,second=0,microsecond=0)
                 earned = conn.execute("""SELECT COALESCE(sum(r.xp_delta),0) FROM match_rewards r
@@ -215,7 +226,7 @@ class CombatStore(GameplayStore):
             if set(plans)!={"a","b"}:
                 raise GameplayError("Both riders must lock tactics")
             journal = self._run(conn,a[1],"competitive",details["arena"],
-                self._fighter(conn,a),self._fighter(conn,b),TacticPlan(**plans["a"]),
+                self._fighter(conn,a,competitive=True),self._fighter(conn,b,competitive=True),TacticPlan(**plans["a"]),
                 TacticPlan(**plans["b"]),challenge=cid)
             conn.execute("UPDATE challenges SET status='resolved' WHERE id=%s",(cid,))
             return journal

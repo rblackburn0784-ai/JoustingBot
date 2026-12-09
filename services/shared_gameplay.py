@@ -190,8 +190,12 @@ class GameplayStore(IdentityStore):
             mount,gear = conn.execute("SELECT horse_id,equipment FROM knight_loadouts WHERE knight_id=%s",(kid,)).fetchone()
             horses = [{"id":hid,"name":n,"breed":b,"details":d} for hid,n,b,d in
                 conn.execute("SELECT id,name,breed,details FROM horses WHERE knight_id=%s ORDER BY id",(kid,))]
-            injuries = [{"key":key,"recovers_at":at.isoformat(),"details":d} for key,at,d in
-                conn.execute("SELECT injury_key,recovers_at,details FROM injuries WHERE knight_id=%s AND recovers_at>clock_timestamp() ORDER BY recovers_at",(kid,))]
+            from services.shared_care import bond_state, drill_state, db_now, next_support
+            now = db_now(conn)
+            for horse in horses:
+                horse["bond"] = bond_state(conn,kid,horse["id"],now)
+            injuries = [{"id":iid,"key":key,"recovers_at":at.isoformat(),"details":d} for iid,key,at,d in
+                conn.execute("SELECT id,injury_key,recovers_at,details FROM injuries WHERE knight_id=%s AND recovers_at>clock_timestamp() ORDER BY recovers_at",(kid,))]
             return {"id":kid,"realm_id":realm,"name":name,"stats":stats,"gold":gold,"xp":xp,
                 "horse_id":mount,"equipment":gear,"horses":horses,"unlocks":sorted(self._owned_items(conn,kid)),
-                "injuries":injuries,"tactics":details.get("preferred_tactics",TacticPlan().as_dict())}
+                "injuries":injuries,"drills":drill_state(conn,kid,now),"support_ready":bool(next_support(conn,kid,now)),"tactics":details.get("preferred_tactics",TacticPlan().as_dict())}

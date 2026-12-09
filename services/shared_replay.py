@@ -22,6 +22,7 @@ def replay_inputs(journal):
         fighter = Fighter(side["user_id"],side["knight"],side["horse"],
             side.get("effective_knight_stats",side["knight_stats"]),side["horse_stats"],
             gear["lance"],gear["armour"],gear["barding"],side["horse_breed"],
+            bond_bonus=side.get("bond_bonus",0),
             **{slot+"_key":gear[slot] for slot in ("helm","shield","saddle","bridle","shoes")})
         fighters.append(fighter)
     logs = [PassLog(**p) for p in journal["passes"]]

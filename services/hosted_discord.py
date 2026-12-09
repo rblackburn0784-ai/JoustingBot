@@ -29,7 +29,7 @@ from services.tactics import TacticPlan
 from services.shared_replay import playback_frames
 
 LOG = logging.getLogger("joust.hosted")
-VERSION = "2.9.8g1"
+VERSION = "2.9.8g2"
 ROOT = Path(__file__).resolve().parents[1]
 
 
