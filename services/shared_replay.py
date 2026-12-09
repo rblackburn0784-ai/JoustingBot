@@ -32,7 +32,7 @@ def replay_inputs(journal):
     a,b = journal["a"]["score"],journal["b"]["score"]
     if (sum(p.points_a for p in logs),sum(p.points_b for p in logs))!=(a,b):
         raise ValueError("Replay totals do not match journal")
-    expected = "a" if a>b else "b" if b>a else "draw"
+    expected = fighters[0].knight_name if a>b else fighters[1].knight_name if b>a else "Draw"
     if journal["winner"]!=expected:
         raise ValueError("Replay winner does not match journal")
     result = SimpleNamespace(fighter_a=fighters[0].knight_name,

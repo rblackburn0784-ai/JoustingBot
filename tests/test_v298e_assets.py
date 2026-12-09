@@ -88,6 +88,10 @@ class ReplayTests(unittest.TestCase):
             "winner":result.winner,"a":side(a,result.score_a),"b":side(b,result.score_b),
             "passes":[asdict(p) for p in result.passes]}
         self.assertEqual(len(playback_frames(journal)),4*len(result.passes))
+        journal["winner"]="not a recorded rider"
+        with self.assertRaises(ValueError):
+            playback_frames(journal)
+        journal["winner"]=result.winner
         journal["a"]["score"]+=1
         with self.assertRaises(ValueError):
             playback_frames(journal)
