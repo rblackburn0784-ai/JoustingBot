@@ -183,6 +183,9 @@ class CombatStore(CareStore):
             for side,kid in (("a",fa.user_id),("b",fb.user_id)):
                 house=conn.execute("SELECT house_id FROM house_members WHERE knight_id=%s",(kid,)).fetchone()
                 journal[side]["house_id"]=str(house[0]) if house else None
+        from services.shared_honours import recorded_title
+        for side,kid in (("a",fa.user_id),("b",fb.user_id)):
+            journal[side]["banner_key"] = recorded_title(conn,kid)
         journal["injuries"] = make_events(journal)
         conn.execute("""INSERT INTO matches(id,realm_id,challenge_id,mode,seed,arena_key,engine_version,result,completed_at)
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",

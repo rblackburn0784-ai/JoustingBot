@@ -47,6 +47,7 @@ def prepare(journal):
     prepared = SimpleNamespace(arena_key=arena,mode=journal["mode"],guild_id=None,
         fighter_a=a,fighter_b=b,horse_a=horse("a",a),horse_b=horse("b",b),
         knight_a=SimpleNamespace(name=a.knight_name),knight_b=SimpleNamespace(name=b.knight_name),
+        banner_a=journal["a"].get("banner_key"),banner_b=journal["b"].get("banner_key"),
         scorecard_injuries=counts,intro_event_type=journal.get("intro_event_type",""))
     return result,prepared
 
@@ -88,7 +89,8 @@ def _clip(result,prepared,atlas,log,before,after,reduced):
         clip=render_live_pass(result,a,b,prepared.arena_key,log,before,after,
             atlas=atlas,horse_a=prepared.horse_a,horse_b=prepared.horse_b,
             reduced_motion=reduced,max_kib=7500,render_dir=Path(tmp),
-            banner_a=entrant_banner_key(a,None),banner_b=entrant_banner_key(b,None),
+            banner_a=entrant_banner_key(a,None) if a.user_id in NPC_BY_ID else prepared.banner_a,
+            banner_b=entrant_banner_key(b,None) if b.user_id in NPC_BY_ID else prepared.banner_b,
             npc_a=a.user_id in NPC_BY_ID,npc_b=b.user_id in NPC_BY_ID)
         data=clip.path.read_bytes()
         if len(data)>MAX_BYTES:

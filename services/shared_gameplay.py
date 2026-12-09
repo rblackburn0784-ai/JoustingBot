@@ -133,7 +133,7 @@ class GameplayStore(IdentityStore):
                 if not isinstance(raw,dict) or type(raw.get("score")) is not int or raw["score"]<0:
                     raise GameplayError("Match journal unavailable")
                 sides[seat] = {**raw,"user_id":uid}
-            records.append({"id":str(mid),"guild_id":realm,"mode":"challenge",
+            records.append({**result,"id":str(mid),"guild_id":realm,"mode":"challenge",
                 "arena_key":arena,"passes":result["passes"],**sides})
         return {"matches":records}
 
