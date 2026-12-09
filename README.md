@@ -1,3 +1,16 @@
+## v2.9.8b — Universal Player Identity
+
+Shared PostgreSQL account resolution, verified Discord mapping, invitation
+issue/revoke/redeem, and two-way one-use account linking. No email collection.
+Schema version 2; migration 0001 is unchanged. One account retains one knight
+across linked login methods; conflicting accounts are never auto-merged.
+
+These are trusted server-side service methods, not public endpoints. The
+hosted game remains closed; the legacy Discord bot has not yet been ported.
+See [identity integration and security contract](docs/identity-v298b.md).
+
+---
+
 ## v2.9.8a — PostgreSQL & Persistent Database
 
 Introduces a versioned shared PostgreSQL schema, invitation-only account
