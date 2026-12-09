@@ -10,6 +10,9 @@ import io
 import logging
 from uuid import uuid4
 from services.drills import DRILLS
+from services.competition import CATEGORIES
+from services.evolution import PRESETS
+from services.banner_art import collection_image
 from services.tournaments import pending
 from services.injuries import TREATMENTS
 from dataclasses import dataclass, field
@@ -27,8 +30,8 @@ from services.training import OPPONENTS
 
 LOG = logging.getLogger("joust.menu")
 PAGE_SIZE = 20
-VERSION = "2.9.8g3"
-FUTURE = ("Titles & daily objectives", "Administration")
+VERSION = "2.9.8g4"
+FUTURE = ("Administration",)
 
 
 def item_names(gear):
@@ -99,6 +102,17 @@ class Session:
         detail = await asyncio.to_thread(self.store.challenge_view,actor,state["cid"]) if page=="challenge" and profile else None
         if page in ("tournaments","houses","circuit","champions"):
             detail = await asyncio.to_thread(self.store.circuit_view,actor)
+        if profile:
+            if page in ("titles","trophies"):
+                detail=await asyncio.to_thread(self.store.honours,actor)
+            elif page=="daily":
+                detail=await asyncio.to_thread(self.store.daily,actor)
+            elif page=="presets":
+                detail=await asyncio.to_thread(self.store.presets,actor)
+            elif page=="leaderboard":
+                detail=await asyncio.to_thread(self.store.leaderboard,actor,state.get("category","wins"))
+            elif page in ("chronicle","arena_champions","missions"):
+                detail=await asyncio.to_thread(self.store.circuit_extras,actor)
         self.revision += 1
         view = Menu(self,self.revision,page,state,profile,rows,detail)
         embed = view.embed
@@ -107,7 +121,14 @@ class Session:
         payload = None
         if view.art:
             try:
-                payload = await asyncio.to_thread(ui_art.render,**view.art)
+                if view.art.get("screen")=="title_gallery":
+                    def gallery():
+                        buf=io.BytesIO()
+                        collection_image(**{k:v for k,v in view.art.items() if k!="screen"}).convert("RGB").save(buf,format="JPEG",quality=90)
+                        return buf.getvalue()
+                    payload=await asyncio.to_thread(gallery)
+                else:
+                    payload = await asyncio.to_thread(ui_art.render,**view.art)
             except Exception as exc:
                 LOG.warning("Menu art unavailable (%s)",type(exc).__name__)
         attachments = []
@@ -266,7 +287,7 @@ class Menu(discord.ui.View):
                 +"\nChoose a section below. Progress is shared with the future website.")
             pages = [("Knight","knight"),("Royal Stables","stable"),("Equipment","gear"),("Shop","shop"),
                 ("Arenas","arenas"),("Training Yard","training"),("Challenges","challenges"),
-                ("Infirmary","injuries"),("Match replay","replay"),("Account","account"),("Tournaments","tournaments"),("Noble Houses","houses"),("Grand Circuit","circuit"),("Coming soon","future")]
+                ("Infirmary","injuries"),("Match replay","replay"),("Account","account"),("Tournaments","tournaments"),("Noble Houses","houses"),("Grand Circuit","circuit"),("Honours","titles"),("Daily goals","daily"),("Presets","presets"),("Leaderboards","leaderboard"),("Coming soon","future")]
             for i,(label,page) in enumerate(pages):
                 self.button(label,page,{},row=i//5)
             def toggle(actor):
@@ -315,6 +336,9 @@ class Menu(discord.ui.View):
         if not p:
             self.text("Create a knight first","You need a knight to enter this section.")
             self.button("Knight's Quarters","knight",{},row=2)
+            return
+        if self.page in ("titles","trophies","daily","presets","leaderboard","chronicle","arena_champions","missions"):
+            self.honours_page()
             return
         if self.page=="stable":
             horses,page,last = page_rows(p["horses"],s.get("page",0))
@@ -473,6 +497,76 @@ class Menu(discord.ui.View):
             return
         self.text("Unavailable","Return to the main menu.")
 
+    def honours_page(self):
+        d=self.detail
+        s=self.state
+        store=self.session.store
+        if self.page=="titles":
+            d=d or {"titles":{},"equipped":None}
+            titles=d["titles"]
+            rows,page,last=page_rows(list(titles.items()),s.get("page",0))
+            chosen=s.get("key")
+            entry=titles.get(chosen)
+            self.text("Royal Standard Gallery",f"{sum(v['earned'] for v in titles.values())}/{len(titles)} titles earned. Select a title to inspect its banner.")
+            self.art={"screen":"title_gallery","banner_key":d["equipped"],"preview_key":chosen,"preview_locked":bool(entry and not entry["earned"])}
+            self.select("Choose title",[(v["name"],k,f"{v['progress']}/{v['required']}"+(" • earned" if v["earned"] else "")) for k,v in rows],lambda v:self.go("titles",key=v,page=page))
+            if entry:
+                self.embed.add_field(name=entry["name"],value=f"{entry['description']} — {entry['progress']}/{entry['required']}",inline=False)
+                self.button("Equip banner","titles",s,lambda actor:store.equip_title(actor,chosen) or "Title equipped.",row=2,disabled=not entry["earned"])
+            self.button("Remove banner","titles",s,lambda actor:store.equip_title(actor,None) or "Banner removed.",row=2,disabled=d["equipped"] is None)
+            self.pager(page,last)
+            self.button("Trophies","trophies",{},row=3)
+        elif self.page=="trophies":
+            self.art={"screen":"trophy_cabinet"}
+            trophies=(d or {}).get("trophies",{})
+            self.text("Trophy Cabinet",f"{sum(v['earned'] for v in trophies.values())}/{len(trophies)} earned. Trophies are honorary, not equippable.")
+            for v in trophies.values():
+                self.embed.add_field(name=("🏆 " if v["earned"] else "🔒 ")+v["name"],value=f"{v['description']} ({v['progress']}/{v['required']})",inline=False)
+            self.button("Titles","titles",{},row=3)
+        elif self.page=="daily":
+            d=d or {"date":"","renown":0,"goals":{}}
+            self.text("Daily Objectives",f"UTC day: {d['date']} • Lifetime cosmetic renown: **{d['renown']}**")
+            self.art={"screen":"arena","arena":d.get("arena_key","royal_lists")}
+            for key,v in d["goals"].items():
+                status="Claimed" if v["claimed"] else "Ready" if v["earned"] else "Incomplete"
+                self.embed.add_field(name=v["name"],value=f"{v['renown']} renown • {status}",inline=False)
+                self.button("Claim "+key,"daily",{},lambda actor,k=key:f"Renown: {store.claim_goal(actor,k)['renown']}",row=2,disabled=v["claimed"] or not v["earned"])
+        elif self.page=="presets":
+            d=d or {}
+            chosen=s.get("name","balanced")
+            self.text("Equipment Presets","Save your current gear, bound horse and tactics. A preset can only be applied to its original bound horse.")
+            self.art={"screen":"knight","equipped":item_names(self.profile["equipment"])}
+            self.select("Choose preset",[(label,k,"Saved" if k in d else "Empty") for k,label in PRESETS.items()],lambda v:self.go("presets",name=v))
+            self.embed.add_field(name=PRESETS[chosen],value=f"Saved for horse #{d[chosen]['horse_id']}" if chosen in d else "Empty slot")
+            for action in ("save","apply","delete"):
+                self.button(action.title(),"presets",s,lambda actor,a=action:store.preset_action(actor,chosen,a) or "Preset updated.",row=2,
+                    disabled=(action!="save" and chosen not in d) or (action=="save" and not self.profile["horse_id"]) or (action=="apply" and chosen in d and d[chosen]["horse_id"]!=self.profile["horse_id"]))
+        elif self.page=="leaderboard":
+            category=s.get("category","wins")
+            self.text(CATEGORIES[category],"Verified competitive and tournament records only.\n"+"\n".join(f"{i+1}. {v['name']} — {v['detail']}" for i,v in enumerate(d or [])))
+            self.select("Category",[(label,k,"") for k,label in CATEGORIES.items()],lambda v:self.go("leaderboard",category=v))
+        elif self.page=="chronicle":
+            self.text("Grand Circuit Chronicle","Verified tournament headlines.")
+            for item in (d or {}).get("chronicle",[]):
+                # Legacy headline bodies contain Discord mentions; hosted IDs
+                # are internal knight IDs, never Discord mention targets.
+                import re
+                body=re.sub(r"<@(\d+)>",r"Knight #\1",item["body"])
+                self.embed.add_field(name=item["title"],value=item["day"]+" — "+body,inline=False)
+        elif self.page=="arena_champions":
+            self.text("Arena Champions","Minimum three verified tournament victories at an arena.")
+            for key,entries in (d or {}).get("arenas",{}).items():
+                self.embed.add_field(name=ARENAS[key].name,value="\n".join(f"Knight #{v['id']} — {v['wins']} wins" for v in entries) or "No qualifier",inline=False)
+        else:
+            mission=(d or {}).get("missions")
+            self.text("House Missions","Honorary daily cooperative goals. No claimable gold or combat bonuses.")
+            if not mission:
+                self.embed.add_field(name="Membership",value="Join a Noble House first.")
+            else:
+                for key in ("rival_bouts","team_turnout","rival_victories"):
+                    v=mission[key]
+                    self.embed.add_field(name=key.replace("_"," ").title(),value=f"{v['progress']}/{v['goal']}"+(" ✓" if v["complete"] else ""),inline=False)
+
     def circuit_page(self):
         d=self.detail or {"event":None,"houses":[],"names":{},"kid":None,"admin":False,"standings":[],"champions":[]}
         store=self.session.store
@@ -522,6 +616,7 @@ class Menu(discord.ui.View):
             return
         if self.page=="houses":
             self.text("Noble Houses","Honorary Houses. One membership per knight, maximum 12 Houses and 50 members each.")
+            self.button("House missions","missions",{},row=3)
             self.art={"screen":"tournament"}
             mine=next((h for h in d["houses"] if any(m["id"]==kid for m in h["members"])),None)
             selected=next((h for h in d["houses"] if h["id"]==self.state.get("house")),None)
@@ -547,6 +642,8 @@ class Menu(discord.ui.View):
             return
         self.art={"screen":"tournament"}
         self.text("Grand Circuit","42-day seasons. Verified tournament bouts only; no additional gold or power.")
+        self.button("Chronicle","chronicle",{},row=3)
+        self.button("Arena champions","arena_champions",{},row=3)
         self.embed.add_field(name="Rider standings",value="\n".join(f"{i+1}. {a['name']} — {a['points']} pts" for i,a in enumerate(d["standings"][:10])) or "No results yet.",inline=False)
         self.embed.add_field(name="House standings",value="\n".join(f"{i+1}. {a['name']} — {a['points']} pts" for i,a in enumerate(d.get("house_standings",[])[:10])) or "No results yet.",inline=False)
         self.button("Champions Hall","champions",{},row=3)

@@ -1,3 +1,11 @@
+## v2.9.8g4 — Achievements, Banners & Daily Objectives
+
+Original 30 titles and eight tournament trophies, recorded banner snapshots,
+daily cosmetic renown, mount-specific loadout presets, leaderboards and
+Circuit extras. Schema 5. See [honours integration](docs/honours-v298g4.md).
+
+---
+
 ## v2.9.8g3 — Tournaments & Noble Houses
 
 Shared PostgreSQL tournament brackets, admin-only execution, idempotent
