@@ -12,7 +12,7 @@ from db.migrate import migrate, migration_files, MigrationError
 class MigrationManifestTests(unittest.TestCase):
     def test_manifest(self):
         files = migration_files()
-        self.assertEqual([row[0] for row in files], [1, 2, 3, 4, 5])
+        self.assertEqual([row[0] for row in files], [1, 2, 3, 4, 5, 6])
         self.assertEqual(len(files[0][1]), 64)
 
 
@@ -22,7 +22,7 @@ class PostgresTests(unittest.TestCase):
         self.dsn = os.environ["JOUST_TEST_DATABASE_URL"]
         self.schema = "test_" + uuid.uuid4().hex
         self.addCleanup(self.drop_schema)
-        self.assertEqual(migrate(self.dsn, schema=self.schema), 5)
+        self.assertEqual(migrate(self.dsn, schema=self.schema), 6)
 
     def drop_schema(self):
         with psycopg.connect(self.dsn) as conn:
@@ -35,11 +35,11 @@ class PostgresTests(unittest.TestCase):
 
     def test_idempotent_concurrent_and_empty(self):
         with ThreadPoolExecutor(max_workers=2) as pool:
-            self.assertEqual(list(pool.map(lambda _: migrate(self.dsn, schema=self.schema), range(2))), [5,5])
+            self.assertEqual(list(pool.map(lambda _: migrate(self.dsn, schema=self.schema), range(2))), [6,6])
         with self.connect() as conn:
             self.assertEqual(conn.execute("SELECT count(*) FROM accounts").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT count(*) FROM knights").fetchone()[0], 0)
-            self.assertEqual(conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0], 5)
+            self.assertEqual(conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0], 6)
 
     def test_one_knight_and_unique_logins(self):
         with self.connect() as conn:

@@ -167,7 +167,7 @@ class IdentityStore:
     def _link_account(self, conn, token, direction):
         digest = token_digest(token, "link")
         row = conn.execute("""SELECT account_id FROM link_tokens WHERE digest=%s
-            AND direction=%s AND consumed_at IS NULL AND revoked_at IS NULL FOR UPDATE""",
+            AND direction=%s AND consumed_at IS NULL AND revoked_at IS NULL""",
             (digest,direction)).fetchone()
         if not row:
             raise IdentityError("Link unavailable")

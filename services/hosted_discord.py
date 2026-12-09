@@ -18,7 +18,7 @@ from discord import app_commands
 
 from db.migrate import initialize
 from services.identity import canonical_discord_id
-from services.shared_honours import HonoursStore
+from services.royal_admin import RoyalStore
 from services.shared_gameplay import GameplayError
 from services.character_rules import STATS, HORSE_STATS
 from services.equipment import ITEMS
@@ -29,7 +29,7 @@ from services.tactics import TacticPlan
 from services.shared_replay import playback_frames
 
 LOG = logging.getLogger("joust.hosted")
-VERSION = "2.9.8g4"
+VERSION = "2.9.8g5"
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -308,6 +308,15 @@ class HostedClient(discord.Client):
             # Do not resolve/create a Discord account before linking.
             await self._call(it,lambda discord_id:f"Linked account #{self.store.attach_discord(token,discord_id).id}",resolve=False)
 
+        @group.command(name="request_reset",description="Request administrator-approved web password recovery")
+        async def request_reset(it:discord.Interaction):
+            await self._call(it,lambda actor:f"Reset request #{self.store.request_reset(actor)}. Contact the administrator privately.")
+
+        @group.command(name="admin",description="Private royal administration")
+        async def admin(it:discord.Interaction):
+            from services.royal_admin_ui import open_admin
+            await open_admin(self,it)
+
         self.tree.add_command(group,guild=self.guild_scope)
 
 
@@ -321,6 +330,12 @@ def run_gateway(env=None):
     if not 1<=port<=65535:
         raise SystemExit("Invalid PORT")
     initialize(dsn)
+    store=RoyalStore(dsn)
+    owner=env.get("JOUST_BOOTSTRAP_ADMIN_DISCORD_ID")
+    if owner:
+        if int(canonical_discord_id(owner)) not in policy.testers:
+            raise SystemExit("Bootstrap owner must be an approved QA tester")
+        store.bootstrap_admin(owner)
     from hosting import prepare_artwork
     prepare_artwork(env)
     # Separate health endpoint never serves game or registration pages.
@@ -341,7 +356,7 @@ def run_gateway(env=None):
     thread = threading.Thread(target=server.serve_forever,daemon=True)
     thread.start()
     try:
-        HostedClient(policy,HonoursStore(dsn),ready).run(token,log_handler=None)
+        HostedClient(policy,store,ready).run(token,log_handler=None)
     finally:
         ready.clear()
         server.shutdown()

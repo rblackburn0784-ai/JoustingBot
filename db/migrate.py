@@ -11,7 +11,7 @@ import time
 import psycopg
 from psycopg import sql
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 MIGRATIONS = Path(__file__).with_name("migrations")
 DEFAULT_SCHEMA = "joust"
 ADVISORY_LOCK = 298001
