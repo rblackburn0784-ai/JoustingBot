@@ -29,7 +29,7 @@ from services.tactics import TacticPlan
 from services.shared_replay import playback_frames
 
 LOG = logging.getLogger("joust.hosted")
-VERSION = "2.9.8g6"
+VERSION = "2.9.8g6a"
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -322,25 +322,27 @@ class HostedClient(discord.Client):
 
 def run_gateway(env=None):
     env = os.environ if env is None else env
-    policy = QAPolicy.from_env(env)
-    dsn,token = env.get("DATABASE_URL"),env.get("DISCORD_BOT_TOKEN")
-    if not dsn or not token:
-        raise SystemExit("DATABASE_URL and DISCORD_BOT_TOKEN required")
-    port = int(env.get("PORT","8080"))
-    if not 1<=port<=65535:
-        raise SystemExit("Invalid PORT")
-    initialize(dsn)
-    store=RoyalStore(dsn)
-    owner=env.get("JOUST_BOOTSTRAP_ADMIN_DISCORD_ID")
-    if owner:
-        if int(canonical_discord_id(owner)) not in policy.testers:
-            raise SystemExit("Bootstrap owner must be an approved QA tester")
-        store.bootstrap_admin(owner)
+    from services.qa_preflight import check
+    try:
+        policy,port=check(env)
+    except ValueError as exc:
+        # Preflight errors identify settings only, never their values.
+        LOG.error("Private QA activation refused (%s)",str(exc) if str(exc).startswith(("Missing QA settings:","Operator confirmation required:")) else "invalid configuration")
+        raise SystemExit("Private QA preflight failed") from None
+    dsn,token=env["DATABASE_URL"],env["DISCORD_BOT_TOKEN"]
+    # Artwork failure must not migrate the production schema or create an owner.
     from hosting import prepare_artwork
     prepare_artwork(env)
     if env.get("JOUST_QA_ART_SMOKE")=="true":
         from services.hosted_acceptance import render_smoke
         LOG.info("Cinematic acceptance: %s",render_smoke())
+    version=initialize(dsn)
+    LOG.info("Hosted QA PostgreSQL schema version=%s",version)
+    store=RoyalStore(dsn)
+    owner=env.get("JOUST_BOOTSTRAP_ADMIN_DISCORD_ID")
+    if owner:
+        store.bootstrap_admin(owner)
+    LOG.info("Private QA preflight passed; starting guild-scoped gateway")
     # Separate health endpoint never serves game or registration pages.
     ready = threading.Event()
     class Health(BaseHTTPRequestHandler):
@@ -348,7 +350,9 @@ def run_gateway(env=None):
             pass
         def do_GET(self):
             code = (200 if ready.is_set() else 503) if self.path=="/healthz" else 404
-            body = b'{"role":"discord-qa"}'
+            import json
+            body=json.dumps({"role":"discord-qa","version":VERSION,
+                "ready":ready.is_set() and self.path=="/healthz","registration":False}).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type","application/json")
             self.send_header("Cache-Control","no-store")

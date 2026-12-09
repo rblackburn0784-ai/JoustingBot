@@ -1,3 +1,11 @@
+## v2.9.8g6a — Private Discord Activation & Live Testing
+
+Fail-closed activation preflight, backup/legacy-stop operator gates, real
+R2 artwork acceptance workflow and private QA runbook. No public activation.
+See [activation guide](docs/activation-v298g6a.md).
+
+---
+
 ## v2.9.8g6 — Hosted Discord Acceptance
 
 Populated PostgreSQL menu acceptance, bounded embed content, tournament

@@ -1,0 +1,34 @@
+name: Hosted artwork acceptance
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      JOUST_ASSET_BASE_URL: https://pub-0f21a1a93ef042cb968303888ebf8fec.r2.dev
+      JOUST_ASSET_MANIFEST_SHA256: dd603faf14a05c9eed4a3df39dff6e53ea31ed61a1d3fba463e23551e4be0b94
+      JOUST_REQUIRE_FULL_ART: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Validate private QA startup gates
+        run: python -m unittest discover -s tests -p 'test_v298g6a_preflight.py' -v
+      - name: Hydrate public pinned artwork and render synthetic match
+        run: |
+          python - <<'PY'
+          import os,logging
+          from hosting import prepare_artwork
+          from services.hosted_acceptance import render_smoke
+          logging.basicConfig(level=logging.INFO)
+          prepare_artwork(os.environ)
+          print("Real artwork acceptance:",render_smoke())
+          PY
