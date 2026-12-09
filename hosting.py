@@ -8,7 +8,7 @@ import logging
 import os
 from typing import Mapping
 
-VERSION = "2.9.8g5"
+VERSION = "2.9.8g6"
 LOG = logging.getLogger("joust.hosting")
 
 
@@ -85,6 +85,9 @@ def main():
             raise SystemExit(f"Database initialization failed ({type(exc).__name__})") from None
         LOG.info("PostgreSQL schema version=%s", version)
     prepare_artwork(os.environ)
+    if os.environ.get("JOUST_QA_ART_SMOKE")=="true":
+        from services.hosted_acceptance import render_smoke
+        LOG.info("Cinematic acceptance: %s",render_smoke())
     LOG.info("Jousting %s: %s foundation; gameplay and registration disabled",
              VERSION, settings.environment)
     with ThreadingHTTPServer(("0.0.0.0", settings.port), Handler) as server:

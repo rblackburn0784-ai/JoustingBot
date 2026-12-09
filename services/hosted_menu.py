@@ -30,7 +30,7 @@ from services.training import OPPONENTS
 
 LOG = logging.getLogger("joust.menu")
 PAGE_SIZE = 20
-VERSION = "2.9.8g5"
+VERSION = "2.9.8g6"
 FUTURE = ("Public website access",)
 
 
@@ -56,10 +56,10 @@ def safe_error(exc):
     return "Service error. Check your profile before retrying."
 
 
-def page_rows(rows,page):
-    last = max(0,(len(rows)-1)//PAGE_SIZE)
+def page_rows(rows,page,size=PAGE_SIZE):
+    last = max(0,(len(rows)-1)//size)
     page = min(max(0,page),last)
-    return rows[page*PAGE_SIZE:(page+1)*PAGE_SIZE],page,last
+    return rows[page*size:(page+1)*size],page,last
 
 
 @dataclass
@@ -92,7 +92,11 @@ class Session:
             await it.response.send_message("Private QA only.",ephemeral=True)
             return
         await it.response.defer(ephemeral=True,thinking=True)
-        await self.show(it,"home",{})
+        try:
+            await self.show(it,"home",{})
+        except Exception as exc:
+            LOG.warning("Menu open failed (%s)",type(exc).__name__)
+            await it.edit_original_response(content="Account or service unavailable. Reopen /lists menu when ready.",embed=None,view=None,attachments=[])
 
     async def show(self,it,page,state,notice=""):
         # A fresh view supersedes every previous control, including open modals.
@@ -133,7 +137,9 @@ class Session:
         view = Menu(self,self.revision,page,state,profile,rows,detail)
         embed = view.embed
         if notice:
-            embed.add_field(name="Update",value=notice[:500],inline=False)
+            # Show the operation outcome first, before lengthy collections.
+            embed.insert_field_at(0,name="Update",value=str(notice)[:500],inline=False)
+            view.trim_embed()
         payload = None
         if view.art:
             try:
@@ -151,7 +157,10 @@ class Session:
         if payload and len(payload)<=7_500_000:
             attachments.append(discord.File(io.BytesIO(payload),filename="lists_menu.jpg"))
             embed.set_image(url="attachment://lists_menu.jpg")
-        await it.edit_original_response(content=None,embed=embed,view=view,attachments=attachments)
+        try:
+            await it.edit_original_response(content=None,embed=embed,view=view,attachments=attachments)
+        finally:
+            for attachment in attachments:attachment.close()
 
     async def act(self,it,revision,page,state,operation=None):
         if not permitted(self,it,revision) or self.lock.locked():
@@ -222,6 +231,23 @@ class Menu(discord.ui.View):
         self.embed = discord.Embed(title="The Grand Lists",colour=0xB78B48)
         self.embed.set_footer(text="Private hosted QA • "+VERSION)
         self.build()
+        self.trim_embed()
+
+    def trim_embed(self):
+        # Discord rejects empty fields and oversized aggregate embeds. Keep
+        # the underlying records intact; long collections have their own pages.
+        self.embed.title=(self.embed.title or "The Grand Lists")[:256]
+        remaining=5500-len(self.embed.title)-len(self.embed.footer.text or "")
+        self.embed.description=(self.embed.description or "")[:min(4000,remaining)] or None
+        remaining-=len(self.embed.description or "")
+        fields=list(self.embed.fields)
+        self.embed.clear_fields()
+        for f in fields[:25]:
+            name=(f.name or "Details")[:256]
+            if remaining<len(name)+1:break
+            value=(f.value or "None")[:min(1024,remaining-len(name))]
+            self.embed.add_field(name=name,value=value,inline=f.inline)
+            remaining-=len(name)+len(value)
 
     async def interaction_check(self,it):
         if permitted(self.session,it,self.revision) and not self.session.lock.locked():
@@ -684,14 +710,14 @@ class Menu(discord.ui.View):
             if e["entrants"]:
                 self.embed.add_field(name="Entrants",value=" · ".join(name(k)+(" ✓" if k in e["checked_in"] else "") for k in e["entrants"]),inline=False)
             if e["status"]=="registration":
-                for label,action,disabled in (("Join","join",kid is None or kid in e["entrants"]),("Withdraw","leave",kid not in e["entrants"]),("Check in","checkin",not e["require_checkin"] or kid not in e["entrants"] or kid in e["checked_in"])):
+                for label,action,disabled in (("Join","join",kid is None or kid in e["entrants"] or len(e["entrants"])>=e["size"]),("Withdraw","leave",kid not in e["entrants"]),("Check in","checkin",not e["require_checkin"] or kid not in e["entrants"] or kid in e["checked_in"])):
                     self.button(label,"tournaments",{},lambda actor,a=action:store.registration(actor,eid,a) or "Registration updated.",row=1,disabled=disabled)
-                if d["admin"]:self.button("Start","tournaments",{},lambda actor:store.start_event(actor,eid) or "Event started.",row=2)
+                if d["admin"]:self.button("Start","tournaments",{},lambda actor:store.start_event(actor,eid) or "Event started.",row=2,disabled=len(e["entrants"])!=e["size"] or (e["require_checkin"] and set(e["checked_in"])!=set(e["entrants"])))
             else:
                 lines=[f"R{i+1}.{j+1}: {name(p['a']) if p['a'] else 'TBD'} vs {name(p['b']) if p['b'] else 'TBD'}"+(f" — {name(p['winner'])} advances" if p["winner"] else "") for i,rnd in enumerate(e["rounds"]) for j,p in enumerate(rnd)]
                 # A league has up to 28 fixtures; paginate instead of truncating.
-                part,page,last=page_rows(lines,self.state.get("page",0))
-                self.embed.add_field(name=f"Bracket / fixtures ({page+1}/{last+1})",value="\n".join(part)[:1000],inline=False)
+                part,page,last=page_rows(lines,self.state.get("page",0),size=8)
+                self.embed.add_field(name=f"Bracket / fixtures ({page+1}/{last+1})",value="\n".join(part) or "No fixtures",inline=False)
                 ready=pending(e)
                 if ready and d["admin"]:
                     self.button("Run next bout","tournaments",{},lambda actor:self.result_notice(store.next_bout(actor,eid,ready["match"]["id"])),row=2)
@@ -746,6 +772,7 @@ class Menu(discord.ui.View):
             plan=TacticPlan(values["style"].strip().lower(),values["target"].strip().lower(),
                 values["move"].strip().lower(),*advanced)
             return operation(actor,plan)
+        self.embed.add_field(name="Tactical options",value="Style: "+", ".join(STYLES)+"\nTarget: "+", ".join(TARGETS)+"\nMove: "+", ".join(MOVES)+"\nGuard: "+", ".join(GUARDS)+"\nCharge: "+", ".join(CHARGE_INTENSITIES)+"\nLance: "+", ".join(LANCE_CONTROLS),inline=False)
         self.form(label,"Choose private tactics",[
             ("style","Style: cautious / balanced / aggressive","balanced","balanced",20),
             ("target","Target: shield / lance / rider","shield","shield",20),

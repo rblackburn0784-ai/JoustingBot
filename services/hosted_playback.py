@@ -113,7 +113,7 @@ async def play(it,request,*,view=None,sleep=asyncio.sleep):
                 # Hosted IDs are not legacy Discord IDs; never apply the local
                 # visual_mapping player overrides to an internal knight ID.
                 atlas.player_coat.clear()
-                intro=await asyncio.to_thread(arena_intro.render,prepared)
+                intro=await asyncio.to_thread(arena_intro.render,prepared,banner_a=prepared.banner_a,banner_b=prepared.banner_b)
                 if intro:
                     e=discord.Embed(title="🏰 The Challengers",description=f"Red: **{result.fighter_a}** vs Blue: **{result.fighter_b}**\n{result.arena_name}",colour=0xB78B48)
                     await edit_screen(it,e,intro,"lists_intro.png")

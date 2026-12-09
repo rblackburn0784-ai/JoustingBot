@@ -1,3 +1,12 @@
+## v2.9.8g6 — Hosted Discord Acceptance
+
+Populated PostgreSQL menu acceptance, bounded embed content, tournament
+fixture pagination, tactical guidance, recorded intro banners and optional
+real-art cinematic smoke checks. Private QA activation remains gated.
+See [acceptance checklist](docs/acceptance-v298g6.md).
+
+---
+
 ## v2.9.8g5 — Royal Administration
 
 Private administrator controls, one-use invitation and password recovery

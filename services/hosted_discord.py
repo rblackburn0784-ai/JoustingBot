@@ -29,7 +29,7 @@ from services.tactics import TacticPlan
 from services.shared_replay import playback_frames
 
 LOG = logging.getLogger("joust.hosted")
-VERSION = "2.9.8g5"
+VERSION = "2.9.8g6"
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -338,6 +338,9 @@ def run_gateway(env=None):
         store.bootstrap_admin(owner)
     from hosting import prepare_artwork
     prepare_artwork(env)
+    if env.get("JOUST_QA_ART_SMOKE")=="true":
+        from services.hosted_acceptance import render_smoke
+        LOG.info("Cinematic acceptance: %s",render_smoke())
     # Separate health endpoint never serves game or registration pages.
     ready = threading.Event()
     class Health(BaseHTTPRequestHandler):
