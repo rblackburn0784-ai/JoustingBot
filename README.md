@@ -1,3 +1,14 @@
+## v2.9.8c — Shared Gameplay Services
+
+First shared character, stable, equipment and progression service slice.
+Existing allocation, gear catalogue and unlock rules are reused. PostgreSQL
+mutations enforce active account, ownership and transaction locks.
+No live game or registration routes yet; combat, training, tournament,
+injury mutation and additional progression services remain to be ported.
+See [shared gameplay integration](docs/gameplay-v298c.md).
+
+---
+
 ## v2.9.8b — Universal Player Identity
 
 Shared PostgreSQL account resolution, verified Discord mapping, invitation

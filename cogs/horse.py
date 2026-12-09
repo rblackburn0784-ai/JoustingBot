@@ -15,13 +15,8 @@ from services.storage import load_json, save_json
 
 HORSES_DB_PATH = "storage/horses.json"
 
-HORSE_STATS = ("speed", "stamina", "power", "obedience", "courage")
-HORSE_STAT_POOL = 24
-HORSE_STAT_MIN = 1
-HORSE_STAT_MAX = 10
-
-NAME_RE = re.compile(r"^[A-Za-z0-9 _\-'.]{2,24}$")
-BREED_RE = re.compile(r"^[A-Za-z0-9 _\-'.]{2,28}$")
+from services.character_rules import (HORSE_STATS, HORSE_STAT_POOL, HORSE_STAT_MIN,
+    HORSE_STAT_MAX, NAME_RE, BREED_RE, validate_text, validate_horse_stats)
 
 
 def utc_now() -> str:
@@ -73,34 +68,6 @@ def make_horse_id(owner_id: int, name: str) -> str:
     safe = re.sub(r"[^A-Za-z0-9]+", "-", name.lower()).strip("-")
     stamp = int(datetime.now(timezone.utc).timestamp())
     return f"h-{owner_id}-{safe}-{stamp}"
-
-
-def validate_text(value: str, regex: re.Pattern, field_name: str) -> str:
-    value = value.strip()
-
-    if not regex.match(value):
-        raise ValueError(f"{field_name} has invalid characters or length.")
-
-    return value
-
-
-def validate_horse_stats(stats: Dict[str, int]) -> None:
-    missing = [s for s in HORSE_STATS if s not in stats]
-    if missing:
-        raise ValueError(f"Missing horse stats: {', '.join(missing)}")
-
-    for stat, value in stats.items():
-        if stat not in HORSE_STATS:
-            raise ValueError(f"Unknown horse stat: {stat}")
-
-        if value < HORSE_STAT_MIN or value > HORSE_STAT_MAX:
-            raise ValueError(
-                f"{stat.title()} must be between {HORSE_STAT_MIN} and {HORSE_STAT_MAX}."
-            )
-
-    total = sum(stats.values())
-    if total != HORSE_STAT_POOL:
-        raise ValueError(f"Horse stats must total {HORSE_STAT_POOL}. You provided {total}.")
 
 
 def horse_embed(horse: Horse, user: discord.abc.User) -> discord.Embed:

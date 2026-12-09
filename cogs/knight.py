@@ -14,12 +14,7 @@ from services.storage import load_json, save_json
 
 DB_PATH = "storage/knights.json"
 
-STATS = ("strength", "control", "endurance", "agility", "resolve", "tactics")
-STAT_POOL = 20
-STAT_MIN = 1
-STAT_MAX = 8
-
-NAME_RE = re.compile(r"^[A-Za-z0-9 _\-'.]{2,24}$")
+from services.character_rules import STATS, STAT_POOL, STAT_MIN, STAT_MAX, NAME_RE, validate_name, validate_stats
 
 
 def utc_now() -> str:
@@ -73,32 +68,6 @@ def set_knight(db: Dict[str, Any], knight: Knight) -> None:
     db.setdefault("knights", {})
     knight.updated_at = utc_now()
     db["knights"][str(knight.user_id)] = knight.to_dict()
-
-
-def validate_name(name: str) -> str:
-    name = name.strip()
-
-    if not NAME_RE.match(name):
-        raise ValueError("Name must be 2-24 characters using letters, numbers, spaces, _ - ' .")
-
-    return name
-
-
-def validate_stats(stats: Dict[str, int]) -> None:
-    missing = [s for s in STATS if s not in stats]
-    if missing:
-        raise ValueError(f"Missing stats: {', '.join(missing)}")
-
-    for stat, value in stats.items():
-        if stat not in STATS:
-            raise ValueError(f"Unknown stat: {stat}")
-
-        if value < STAT_MIN or value > STAT_MAX:
-            raise ValueError(f"{stat.title()} must be between {STAT_MIN} and {STAT_MAX}.")
-
-    total = sum(stats.values())
-    if total != STAT_POOL:
-        raise ValueError(f"Knight stats must total {STAT_POOL}. You provided {total}.")
 
 
 def knight_embed(knight: Knight, user: discord.abc.User) -> discord.Embed:
