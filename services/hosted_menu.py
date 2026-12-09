@@ -30,8 +30,8 @@ from services.training import OPPONENTS
 
 LOG = logging.getLogger("joust.menu")
 PAGE_SIZE = 20
-VERSION = "2.9.8g4"
-FUTURE = ("Administration",)
+VERSION = "2.9.8g5"
+FUTURE = ("Public website access",)
 
 
 def item_names(gear):
@@ -102,8 +102,24 @@ class Session:
         detail = await asyncio.to_thread(self.store.challenge_view,actor,state["cid"]) if page=="challenge" and profile else None
         if page in ("tournaments","houses","circuit","champions"):
             detail = await asyncio.to_thread(self.store.circuit_view,actor)
+        if page.startswith("admin"):
+            detail=await asyncio.to_thread(self.store.admin_overview,actor)
+            if page=="admin_players":
+                detail=await asyncio.to_thread(self.store.admin_players,actor,state.get("after",0))
+            elif page=="admin_player":
+                detail=await asyncio.to_thread(self.store.inspect_player,actor,state["target"])
+            elif page=="admin_invites":
+                detail=await asyncio.to_thread(self.store.admin_invites,actor)
+            elif page=="admin_resets":
+                detail=await asyncio.to_thread(self.store.reset_queue,actor)
+            elif page=="admin_audit":
+                detail=await asyncio.to_thread(self.store.audit_recent,actor)
+            elif page=="admin_health":
+                detail=await asyncio.to_thread(self.store.diagnostics,actor)
         if profile:
-            if page in ("titles","trophies"):
+            if page=="standards":
+                detail=await asyncio.to_thread(self.store.standard,actor)
+            elif page in ("titles","trophies"):
                 detail=await asyncio.to_thread(self.store.honours,actor)
             elif page=="daily":
                 detail=await asyncio.to_thread(self.store.daily,actor)
@@ -297,6 +313,9 @@ class Menu(discord.ui.View):
             self.art = {"screen":"arena","arena":"royal_lists"}
             return
         self.home()
+        if self.page.startswith("admin"):
+            self.admin_page()
+            return
         if self.page=="result":
             self.button("Replay match","result",s,lambda actor:self.result_notice(store.replay(actor,s["id"])),row=2)
             return
@@ -313,7 +332,7 @@ class Menu(discord.ui.View):
             self.button("Back","tournaments",{},row=3)
             return
         if self.page=="account":
-            self.text("Account","Your verified Discord identity maps to one permanent account.\nUse /lists link_web to request a private website linking token. Website login and password recovery are not open yet.")
+            self.text("Account","Your verified Discord identity maps to one permanent account.\nUse /lists link_web to request a private website linking token. Use /lists request_reset for verified recovery. Website endpoints are not open yet. Administrators use /lists admin.")
             return
         if self.page=="arenas":
             arena = s.get("arena","royal_lists")
@@ -332,10 +351,22 @@ class Menu(discord.ui.View):
                 self.art["equipped"] = item_names(p["equipment"])
                 self.button("Equipment","gear",{},row=2)
                 self.button("Royal Stables","stable",{},row=2)
+                self.button("Standards","standards",{},row=2)
+                from services.hosted_discord import allocation
+                self.form("Reallocate stats","Reallocate knight stats",[("stats","20 points; 1–8 each","Strength, control, endurance, agility, resolve, tactics",",".join(str(p["stats"][k]) for k in STATS),100)],
+                    lambda actor,v:store.respec(actor,allocation(v["stats"],STATS)) or "Stats updated; 14-day cooldown.","knight",{},row=3)
             return
         if not p:
             self.text("Create a knight first","You need a knight to enter this section.")
             self.button("Knight's Quarters","knight",{},row=2)
+            return
+        if self.page=="standards":
+            d=self.detail or {"choices":{},"selected":"none"}
+            self.text("Progression Standards","Original honorary text standards, separate from achievement banners.")
+            for key,v in d["choices"].items():
+                self.embed.add_field(name=v["name"],value=f"{v['progress']}/{v['required']}"+(" • selected" if key==d["selected"] else ""),inline=False)
+            self.select("Equip an earned standard",[(v["name"],k,"") for k,v in d["choices"].items() if v["earned"]],
+                lambda v:("standards",{},lambda actor:store.standard(actor,v) and "Standard updated."))
             return
         if self.page in ("titles","trophies","daily","presets","leaderboard","chronicle","arena_champions","missions"):
             self.honours_page()
@@ -496,6 +527,60 @@ class Menu(discord.ui.View):
                 lambda actor,values:self.result_notice(store.replay(actor,values["id"])),"replay",{})
             return
         self.text("Unavailable","Return to the main menu.")
+
+    def admin_page(self):
+        d=self.detail
+        s=self.state
+        store=self.session.store
+        self.text("Royal Administration","Private administrator controls. Keep invitation and reset tokens private.")
+        if self.page!="admin":self.button("Administration","admin",{},row=4)
+        if self.page=="admin":
+            for k in ("accounts","knights","matches","pending_resets","suspended","schema"):
+                self.embed.add_field(name=k.replace("_"," ").title(),value=str(d[k]))
+            for j,(label,page) in enumerate((("Players","admin_players"),("Invitations","admin_invites"),("Password resets","admin_resets"),("Audit history","admin_audit"),("Diagnostics","admin_health"),("Tournaments","tournaments"))):
+                self.button(label,page,{},row=j//4)
+        elif self.page=="admin_players":
+            self.select("Choose account",[(f"#{v['id']} {v['player_id'] or v['knight'] or 'Discord account'}",v["id"],v["status"]+" • "+v["role"]) for v in d],lambda v:self.go("admin_player",target=int(v)))
+            self.button("First page","admin_players",{},row=2)
+            self.button("Next page","admin_players",{"after":d[-1]["id"] if d else 0},row=2,disabled=len(d)<20)
+        elif self.page=="admin_player":
+            for k,v in d.items():
+                self.embed.add_field(name=k.replace("_"," ").title(),value=str(v) if v is not None else "—")
+            if d["role"]!="admin":
+                self.form("Suspend" if d["status"]=="active" else "Reactivate","Confirm account status",[("confirm","Type CONFIRM","CONFIRM",None,7)],
+                    lambda actor,v:self.confirm(v,lambda:store.set_suspended(actor,d["id"],d["status"]=="active")),"admin_player",s)
+                self.form("Revoke access tokens","Confirm token revocation",[("confirm","Type CONFIRM","CONFIRM",None,7)],
+                    lambda actor,v:self.confirm(v,lambda:store.revoke_access(actor,d["id"])),"admin_player",s,row=3)
+        elif self.page=="admin_invites":
+            self.text("Single-use invitations","Seven-day expiry. Website registration remains locked; issue live invitations only when the website is ready.")
+            self.form("Issue invitation","Create invitation",[("ref","Unique recipient reference","Private nickname or reference",None,200)],
+                lambda actor,v:"Copy privately now: "+store.issue_invite(actor,v["ref"]),"admin_invites",{})
+            for v in d[:8]:
+                self.embed.add_field(name=v["recipient"][:80],value=f"{v['state']} • {v['ref']}\n{v['expires']}",inline=False)
+            self.form("Revoke invitation","Revoke unused invitation",[("ref","Invitation reference UUID","Copy from list",None,36)],
+                lambda actor,v:store.revoke_invite_ref(actor,v["ref"]) or "Invitation revoked.","admin_invites",{},row=3)
+        elif self.page=="admin_resets":
+            self.text("Password recovery","Approve only after independently confirming the player's identity. Reset token expires after 30 minutes.")
+            for v in d[:10]:
+                self.embed.add_field(name=f"Request #{v['id']}: {v['player_id']}",value=f"Account #{v['account']} • {v['requested']}",inline=False)
+            def approve(actor,v):
+                if v["confirm"]!="VERIFIED":raise GameplayError("Identity confirmation required.")
+                token=store.decide_reset(actor,int(v["id"]),True,identity_verified=True)
+                return "Send privately to verified player: "+token
+            self.form("Approve reset","Approve verified recovery",[("id","Request number","1",None,19),("confirm","Type VERIFIED after identity check","VERIFIED",None,8)],approve,"admin_resets",{})
+            self.form("Deny reset","Deny password reset",[("id","Request number","1",None,19)],
+                lambda actor,v:store.decide_reset(actor,int(v["id"]),False) or "Request denied.","admin_resets",{},row=3)
+        elif self.page=="admin_audit":
+            self.text("Administrator Audit","\n".join(f"{v['at'][:19]} • {v['action']} • #{v['actor']} → #{v['subject']}" for v in d) or "No events yet.")
+        else:
+            self.text("Service Diagnostics","Current database and local artwork audit. Database maintenance is restricted to the offline operator.")
+            for k,v in d.items():self.embed.add_field(name=k.replace("_"," ").title(),value=str(v))
+
+    @staticmethod
+    def confirm(values,operation):
+        if values["confirm"]!="CONFIRM":raise GameplayError("Confirmation required.")
+        operation()
+        return "Administrative action completed."
 
     def honours_page(self):
         d=self.detail
