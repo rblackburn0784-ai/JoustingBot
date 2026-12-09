@@ -165,19 +165,24 @@ class CombatStore(CareStore):
             self._pending(conn,row)
             conn.execute("UPDATE challenges SET status='declined' WHERE id=%s",(cid,))
 
-    def _run(self, conn, realm, mode, arena, a, b, plan_a, plan_b, *, challenge=None):
+    def _run(self, conn, realm, mode, arena, a, b, plan_a, plan_b, *, challenge=None, tournament=None):
         fa,sa = a
         fb,sb = b
         # Server generates both the match ID and unpredictable combat seed.
-        mid = uuid4()
-        result = run_single_match(fa,fb,arena,tactics_a=plan_a,tactics_b=plan_b)
+        mid = UUID(tournament["id"]) if tournament else uuid4()
+        result = run_single_match(fa,fb,arena,seed=tournament["seed"] if tournament else None,tactics_a=plan_a,tactics_b=plan_b)
         now = self._now(conn)
         sa = {**sa,"score":result.score_a,"tactics":plan_a.as_dict()}
         sb = {**sb,"score":result.score_b,"tactics":plan_b.as_dict()}
         journal = {"id":str(mid),"timestamp":now.isoformat(),"guild_id":realm,
-            "mode":"challenge" if mode=="competitive" else "training",
+            "mode":"challenge" if mode in ("competitive","tournament") else "training",
             "arena_key":arena,"arena_name":result.arena_name,"seed":result.seed,
             "winner":result.winner,"a":sa,"b":sb,"passes":[asdict(p) for p in result.passes]}
+        if tournament:
+            journal.update(tournament_id=tournament["tournament_id"],intro_event_type=tournament["event_type"])
+            for side,kid in (("a",fa.user_id),("b",fb.user_id)):
+                house=conn.execute("SELECT house_id FROM house_members WHERE knight_id=%s",(kid,)).fetchone()
+                journal[side]["house_id"]=str(house[0]) if house else None
         journal["injuries"] = make_events(journal)
         conn.execute("""INSERT INTO matches(id,realm_id,challenge_id,mode,seed,arena_key,engine_version,result,completed_at)
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
@@ -187,7 +192,7 @@ class CombatStore(CareStore):
             conn.execute("INSERT INTO match_participants(match_id,realm_id,knight_id,seat) VALUES (%s,%s,%s,%s)",(mid,realm,kid,seat))
             other = "b" if seat=="a" else "a"
             gold,xp = 0,0
-            if mode=="competitive":
+            if mode in ("competitive","tournament"):
                 own,foe = journal[seat]["score"],journal[other]["score"]
                 gold = GOLD_PER_JOUST + (GOLD_WIN_BONUS if own>foe else GOLD_DRAW_BONUS if own==foe else 0)
                 conn.execute("""UPDATE injury_treatments SET consumed_match=%s WHERE knight_id=%s

@@ -120,9 +120,10 @@ class GameplayStore(IdentityStore):
             JOIN match_participants mine ON mine.match_id=m.id AND mine.knight_id=%s
             JOIN match_participants pa ON pa.match_id=m.id AND pa.seat='a'
             JOIN match_participants pb ON pb.match_id=m.id AND pb.seat='b'
-            JOIN challenges c ON c.id=m.challenge_id AND c.realm_id=m.realm_id
+            LEFT JOIN challenges c ON c.id=m.challenge_id AND c.realm_id=m.realm_id
                 AND c.status='resolved' AND c.challenger_id=pa.knight_id AND c.opponent_id=pb.knight_id
-            WHERE m.realm_id=%s AND m.mode='competitive'""",(kid,realm))
+            LEFT JOIN tournament_bouts tb ON tb.match_id=m.id AND tb.realm_id=m.realm_id AND tb.red_id=pa.knight_id AND tb.blue_id=pb.knight_id
+            WHERE m.realm_id=%s AND ((m.mode='competitive' AND c.id IS NOT NULL) OR (m.mode='tournament' AND tb.id IS NOT NULL))""",(kid,realm))
         for mid,arena,result,a,b in rows:
             if not isinstance(result,dict) or not isinstance(result.get("passes"),list):
                 raise GameplayError("Match journal unavailable")

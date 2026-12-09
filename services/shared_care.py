@@ -20,7 +20,7 @@ def bond_state(conn,kid,hid,now):
     care,groomed=conn.execute("""SELECT count(*),coalesce(bool_or(day=%s),false)
         FROM horse_grooming WHERE horse_id=%s""",(now.astimezone(timezone.utc).date(),hid)).fetchone()
     matches=conn.execute("""SELECT count(*) FROM matches m JOIN match_participants p
-        ON p.match_id=m.id WHERE p.knight_id=%s AND m.mode IN ('training','competitive')
+        ON p.match_id=m.id WHERE p.knight_id=%s AND m.mode IN ('training','competitive','tournament')
         AND m.result->p.seat->>'horse_id'=%s""",(kid,str(hid))).fetchone()[0]
     care=min(100,care*3)
     score=min(100,care+matches*2)
