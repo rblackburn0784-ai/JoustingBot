@@ -29,7 +29,7 @@ from services.tactics import TacticPlan
 from services.shared_replay import playback_frames
 
 LOG = logging.getLogger("joust.hosted")
-VERSION = "2.9.8f"
+VERSION = "2.9.8g"
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -167,15 +167,8 @@ class HostedClient(discord.Client):
 
         @group.command(name="menu",description="Show available hosted QA features")
         async def menu(it:discord.Interaction):
-            if not self.policy.permits(it.guild_id,it.user.id):
-                await it.response.send_message("Private QA only.",ephemeral=True)
-                return
-            e = discord.Embed(title="The Grand Lists",description="Private QA — shared PostgreSQL realm")
-            e.add_field(name="Knight & stable",value="/lists knight • profile • horse • bind • coat",inline=False)
-            e.add_field(name="Armoury",value="/lists equipment • buy • equip",inline=False)
-            e.add_field(name="Training & challenges",value="/lists train • challenge • challenges • tactics • accept • decline • replay",inline=False)
-            e.add_field(name="Account",value="/lists account • link_web • link_discord",inline=False)
-            await it.response.send_message(embed=e,ephemeral=True)
+            from services.hosted_menu import Session
+            await Session(self.policy,self.store,it.user.id).start(it)
 
         @group.command(name="account",description="View your permanent account identity")
         async def account(it:discord.Interaction):
@@ -318,6 +311,8 @@ def run_gateway(env=None):
     if not 1<=port<=65535:
         raise SystemExit("Invalid PORT")
     initialize(dsn)
+    from hosting import prepare_artwork
+    prepare_artwork(env)
     # Separate health endpoint never serves game or registration pages.
     ready = threading.Event()
     class Health(BaseHTTPRequestHandler):

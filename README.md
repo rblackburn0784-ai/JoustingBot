@@ -1,3 +1,14 @@
+## v2.9.8g — Hosted Bot Consolidation: interactive menus
+
+Private single-message illustrated /lists menu using the shared PostgreSQL
+services, original menu art, owner/revision guards and controlled mutations.
+Knight/stable, gear/shop, arenas, training, challenges, injuries and replay
+recaps are available in the QA adapter. Full cinematic playback and remaining
+gameplay parity are later builds. Both hosted roles hydrate the same R2 pack.
+See [hosted menu integration](docs/menu-v298g.md).
+
+---
+
 ## v2.9.8f — R2 startup diagnostics
 
 Artwork errors report the HTTP status and safe public object filename.

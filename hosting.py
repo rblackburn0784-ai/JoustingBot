@@ -8,7 +8,7 @@ import logging
 import os
 from typing import Mapping
 
-VERSION = "2.9.8f"
+VERSION = "2.9.8g"
 LOG = logging.getLogger("joust.hosting")
 
 
@@ -84,9 +84,17 @@ def main():
         except Exception as exc:
             raise SystemExit(f"Database initialization failed ({type(exc).__name__})") from None
         LOG.info("PostgreSQL schema version=%s", version)
+    prepare_artwork(os.environ)
+    LOG.info("Jousting %s: %s foundation; gameplay and registration disabled",
+             VERSION, settings.environment)
+    with ThreadingHTTPServer(("0.0.0.0", settings.port), Handler) as server:
+        server.serve_forever()
+
+
+def prepare_artwork(env):
     from services.asset_health import audit_assets, BASE
-    origin = os.environ.get("JOUST_ASSET_BASE_URL")
-    pin = os.environ.get("JOUST_ASSET_MANIFEST_SHA256")
+    origin = env.get("JOUST_ASSET_BASE_URL")
+    pin = env.get("JOUST_ASSET_MANIFEST_SHA256")
     if origin or pin:
         if not origin or not pin:
             raise SystemExit("Both artwork origin and manifest checksum are required")
@@ -96,20 +104,16 @@ def main():
         except Exception as exc:
             detail = str(exc) if isinstance(exc,AssetDownloadError) else type(exc).__name__
             LOG.error("Artwork hydration failed: %s", detail)
-            if os.environ.get("JOUST_REQUIRE_FULL_ART")=="true":
+            if env.get("JOUST_REQUIRE_FULL_ART")=="true":
                 raise SystemExit("Required artwork unavailable") from None
-            LOG.warning("Continuing locked foundation with bundled artwork; no gameplay enabled")
+            LOG.warning("Continuing with bundled artwork and text fallbacks")
         else:
             LOG.info("Artwork cache: downloaded=%s cached=%s",art["downloaded"],art["cached"])
     report = audit_assets()
     LOG.info("Graphics: %s/%s installed; missing=%s invalid=%s",
              report["present"],report["expected"],report["missing"],len(report["errors"]))
-    if os.environ.get("JOUST_REQUIRE_FULL_ART")=="true" and not report["ready_for_full_graphics"]:
+    if env.get("JOUST_REQUIRE_FULL_ART")=="true" and not report["ready_for_full_graphics"]:
         raise SystemExit("Full artwork required but unavailable")
-    LOG.info("Jousting %s: %s foundation; gameplay and registration disabled",
-             VERSION, settings.environment)
-    with ThreadingHTTPServer(("0.0.0.0", settings.port), Handler) as server:
-        server.serve_forever()
 
 
 if __name__ == "__main__":

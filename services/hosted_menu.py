@@ -1,0 +1,427 @@
+"""Single-message private QA menus for shared PostgreSQL gameplay.
+
+Presentation only. No legacy JSON saves, no direct reward or combat writes.
+Each action reauthorizes the Discord subject and resolves the account.
+"""
+from __future__ import annotations
+
+import asyncio
+import io
+import logging
+from dataclasses import dataclass, field
+
+import discord
+
+from services import ui_art
+from services.arenas import ARENAS
+from services.character_rules import STATS, HORSE_STATS
+from services.economy_rules import STARTER, UNLOCKS
+from services.equipment import ITEMS
+from services.shared_gameplay import GameplayError, HORSE_SLOTS
+from services.tactics import TacticPlan, STYLES, TARGETS, MOVES, GUARDS, CHARGE_INTENSITIES, LANCE_CONTROLS
+from services.training import OPPONENTS
+
+LOG = logging.getLogger("joust.menu")
+PAGE_SIZE = 20
+VERSION = "2.9.8g"
+FUTURE = ("Tournaments & Noble Houses", "Titles & daily objectives", "Horse care & paid treatment", "Administration")
+
+
+def item_names(gear):
+    return {slot: ITEMS[key].name for slot,key in gear.items() if key in ITEMS}
+
+
+def horse_coat(horse):
+    return ui_art.horse_coat({**horse["details"], "breed":horse["breed"]})
+
+
+def permitted(session,it,revision):
+    return (session.owner == it.user.id and session.policy.permits(it.guild_id,it.user.id)
+            and session.revision == revision)
+
+
+def safe_error(exc):
+    if isinstance(exc,GameplayError):
+        return str(exc)[:200]
+    if isinstance(exc,ValueError):
+        return "Invalid selection or account unavailable."
+    LOG.warning("Hosted menu action failed (%s)",type(exc).__name__)
+    return "Service error. Check your profile before retrying."
+
+
+def page_rows(rows,page):
+    last = max(0,(len(rows)-1)//PAGE_SIZE)
+    page = min(max(0,page),last)
+    return rows[page*PAGE_SIZE:(page+1)*PAGE_SIZE],page,last
+
+
+@dataclass
+class Session:
+    policy: object
+    store: object
+    owner: int
+    revision: int = 0
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+    def actor(self):
+        return self.store.resolve_discord(self.owner).id
+
+    def profile(self,actor):
+        if self.store.knight_id(actor) is None:
+            return None
+        return self.store.profile(actor)
+
+    def challenges(self,actor):
+        with self.store.transaction() as conn:
+            kid = self.store._knight(conn,actor)[0]
+            return list(conn.execute("""SELECT c.id,ka.name,kb.name FROM challenges c
+                JOIN knights ka ON ka.id=c.challenger_id JOIN knights kb ON kb.id=c.opponent_id
+                WHERE (c.challenger_id=%s OR c.opponent_id=%s) AND c.status='pending'
+                AND c.expires_at>clock_timestamp() ORDER BY c.created_at DESC LIMIT 25""",(kid,kid)))
+
+    async def start(self,it):
+        if not permitted(self,it,self.revision):
+            await it.response.send_message("Private QA only.",ephemeral=True)
+            return
+        await it.response.defer(ephemeral=True,thinking=True)
+        await self.show(it,"home",{})
+
+    async def show(self,it,page,state,notice=""):
+        # A fresh view supersedes every previous control, including open modals.
+        actor = await asyncio.to_thread(self.actor)
+        profile = await asyncio.to_thread(self.profile,actor)
+        rows = await asyncio.to_thread(self.challenges,actor) if page=="challenges" and profile else []
+        detail = await asyncio.to_thread(self.store.challenge_view,actor,state["cid"]) if page=="challenge" and profile else None
+        self.revision += 1
+        view = Menu(self,self.revision,page,state,profile,rows,detail)
+        embed = view.embed
+        if notice:
+            embed.add_field(name="Update",value=notice[:500],inline=False)
+        payload = None
+        if view.art:
+            try:
+                payload = await asyncio.to_thread(ui_art.render,**view.art)
+            except Exception as exc:
+                LOG.warning("Menu art unavailable (%s)",type(exc).__name__)
+        attachments = []
+        if payload and len(payload)<=7_500_000:
+            attachments.append(discord.File(io.BytesIO(payload),filename="lists_menu.jpg"))
+            embed.set_image(url="attachment://lists_menu.jpg")
+        await it.edit_original_response(content=None,embed=embed,view=view,attachments=attachments)
+
+    async def act(self,it,revision,page,state,operation=None):
+        if not permitted(self,it,revision) or self.lock.locked():
+            await it.response.send_message("This menu is busy, expired or belongs to another player. Reopen /lists menu if needed.",ephemeral=True)
+            return
+        async with self.lock:
+            if not permitted(self,it,revision):
+                await it.response.send_message("Menu expired.",ephemeral=True)
+                return
+            # Component and component-origin modal submissions update their
+            # original message rather than sending another menu.
+            await it.response.defer(thinking=False)
+            self.revision += 1
+            notice = ""
+            if operation:
+                try:
+                    def invoke():
+                        return operation(self.actor())
+                    notice = await asyncio.to_thread(invoke) or ""
+                except Exception as exc:
+                    notice = safe_error(exc)
+            try:
+                await self.show(it,page,state,notice)
+            except Exception as exc:
+                LOG.warning("Menu refresh failed (%s)",type(exc).__name__)
+                await it.followup.send((notice+"\n" if notice else "")+"Reopen /lists menu to refresh your state.",ephemeral=True)
+
+
+class Form(discord.ui.Modal):
+    def __init__(self,view,title,fields,operation,page,state):
+        super().__init__(title=title,timeout=180)
+        self.menu,self.operation,self.page,self.state = view,operation,page,state
+        self.fields = {}
+        for key,label,placeholder,default,length in fields:
+            control = discord.ui.TextInput(label=label,placeholder=placeholder,
+                default=default,max_length=length,required=True)
+            self.fields[key] = control
+            self.add_item(control)
+
+    async def on_submit(self,it):
+        values = {k:str(v.value) for k,v in self.fields.items()}
+        await self.menu.session.act(it,self.menu.revision,self.page,self.state,
+            lambda actor:self.operation(actor,values))
+
+    async def on_error(self,it,error):
+        LOG.warning("Menu form failed (%s)",type(error).__name__)
+        if not it.response.is_done():
+            await it.response.send_message("Form unavailable. Reopen /lists menu.",ephemeral=True)
+
+
+class Menu(discord.ui.View):
+    def __init__(self,session,revision,page,state,profile,rows=(),detail=None):
+        super().__init__(timeout=240)
+        self.session,self.revision,self.page,self.state = session,revision,page,dict(state)
+        self.profile,self.rows,self.detail = profile,rows,detail
+        self.art = None
+        self.embed = discord.Embed(title="The Grand Lists",colour=0xB78B48)
+        self.embed.set_footer(text="Private hosted QA • "+VERSION)
+        self.build()
+
+    async def interaction_check(self,it):
+        if permitted(self.session,it,self.revision) and not self.session.lock.locked():
+            return True
+        await it.response.send_message("This menu is busy, expired or not yours.",ephemeral=True)
+        return False
+
+    async def on_error(self,it,error,item):
+        LOG.warning("Menu control failed (%s)",type(error).__name__)
+        if not it.response.is_done():
+            await it.response.send_message("Menu unavailable. Reopen /lists menu.",ephemeral=True)
+
+    def button(self,label,page=None,state=None,operation=None,*,row=3,style=discord.ButtonStyle.secondary,disabled=False):
+        control = discord.ui.Button(label=label,row=row,style=style,disabled=disabled)
+        async def callback(it):
+            await self.session.act(it,self.revision,page or self.page,self.state if state is None else state,operation)
+        control.callback = callback
+        self.add_item(control)
+
+    def form(self,label,title,fields,operation,page,state,*,row=2):
+        control = discord.ui.Button(label=label,row=row,style=discord.ButtonStyle.primary)
+        async def callback(it):
+            if not permitted(self.session,it,self.revision) or self.session.lock.locked():
+                await it.response.send_message("Menu expired.",ephemeral=True)
+                return
+            await it.response.send_modal(Form(self,title,fields,operation,page,state))
+        control.callback = callback
+        self.add_item(control)
+
+    def select(self,label,options,action,*,row=0):
+        if not options:
+            return
+        control = discord.ui.Select(placeholder=label,options=[
+            discord.SelectOption(label=str(name)[:100],value=str(key),description=str(desc)[:100] or None)
+            for name,key,desc in options],row=row)
+        async def callback(it):
+            # Read this component's selected value synchronously before yielding.
+            page,state,operation = action(control.values[0])
+            await self.session.act(it,self.revision,page,state,operation)
+        control.callback = callback
+        self.add_item(control)
+
+    def text(self,title,description):
+        self.embed.title = title
+        self.embed.description = description[:4000]
+
+    def home(self):
+        self.button("Main Menu","home",{},row=4,style=discord.ButtonStyle.success)
+
+    def go(self,page,**state):
+        return page,state,None
+
+    def pager(self,page,last):
+        self.button("Previous",state={**self.state,"page":page-1},row=3,disabled=page==0)
+        self.button("Next",state={**self.state,"page":page+1},row=3,disabled=page==last)
+
+    def create_form(self,horse=False):
+        from services.hosted_discord import allocation
+        fields = [("name","Name","Your character name",None,24)]
+        if horse:
+            fields.append(("breed","Breed","Courser, Destrier, Rouncey, Palfrey, Charger",None,28))
+        fields.append(("stats","Speed, stamina, power, obedience, courage" if horse else "Str, control, end, agility, resolve, tactics",
+                       "5,5,5,5,4" if horse else "4,4,3,3,3,3",None,100))
+        def create(actor,values):
+            if horse:
+                self.session.store.create_horse(actor,values["name"],values["breed"],allocation(values["stats"],HORSE_STATS))
+                return "Horse created. Select it in the stable to bind."
+            self.session.store.create_knight(actor,values["name"],allocation(values["stats"],STATS))
+            return "Knight created."
+        self.form("Create horse" if horse else "Create knight","Create your horse" if horse else "Create your knight",
+                  fields,create,"stable" if horse else "knight",{})
+
+    def build(self):
+        p,s,store = self.profile,self.state,self.session.store
+        if self.page=="home":
+            self.text("🏰 The Grand Lists — Main Menu",
+                ("Welcome, "+p["name"]+f". Gold: **{p['gold']}** • Yard XP: **{p['xp']}**"
+                 if p else "Welcome, rider. Create your knight before entering the Lists.")
+                +"\nChoose a section below. Progress is shared with the future website.")
+            pages = [("Knight","knight"),("Royal Stables","stable"),("Equipment","gear"),("Shop","shop"),
+                ("Arenas","arenas"),("Training Yard","training"),("Challenges","challenges"),
+                ("Infirmary","injuries"),("Match replay","replay"),("Account","account"),("Coming soon","future")]
+            for i,(label,page) in enumerate(pages):
+                self.button(label,page,{},row=i//4)
+            self.art = {"screen":"arena","arena":"royal_lists"}
+            return
+        self.home()
+        if self.page=="future":
+            self.text("Under development","\n".join("• "+name for name in FUTURE)+"\nThese features are not yet available in hosted QA.")
+            self.art = {"screen":"tournament"}
+            return
+        if self.page=="account":
+            self.text("Account","Your verified Discord identity maps to one permanent account.\nUse /lists link_web to request a private website linking token. Website login and password recovery are not open yet.")
+            return
+        if self.page=="arenas":
+            arena = s.get("arena","royal_lists")
+            self.text("Arenas",ARENAS[arena].name)
+            self.art = {"screen":"arena","arena":arena}
+            self.select("Choose arena",[(a.name,k,"") for k,a in ARENAS.items()],lambda v:self.go("arenas",arena=v))
+            return
+        if self.page=="knight":
+            self.art = {"screen":"knight"}
+            if not p:
+                self.text("Knight's Quarters","Allocate exactly 20 points across six attributes (1–8 each).")
+                self.create_form()
+            else:
+                self.text(p["name"],"\n".join(f"**{key.title()}**: {p['stats'][key]}" for key in STATS)
+                          +f"\nGold: {p['gold']} • Yard XP: {p['xp']}")
+                self.art["equipped"] = item_names(p["equipment"])
+                self.button("Equipment","gear",{},row=2)
+                self.button("Royal Stables","stable",{},row=2)
+            return
+        if not p:
+            self.text("Create a knight first","You need a knight to enter this section.")
+            self.button("Knight's Quarters","knight",{},row=2)
+            return
+        if self.page=="stable":
+            horses,page,last = page_rows(p["horses"],s.get("page",0))
+            self.text("Royal Stables",f"{len(p['horses'])} owned horses. Select a horse to inspect it.")
+            self.select("Choose horse",[(h["name"],h["id"],h["breed"]+(" • bound" if h["id"]==p["horse_id"] else "")) for h in horses],
+                lambda v:self.go("horse",horse=int(v)))
+            self.create_form(True)
+            self.pager(page,last)
+            return
+        if self.page=="horse":
+            horse = next((h for h in p["horses"] if h["id"]==s.get("horse")),None)
+            if not horse:
+                self.text("Horse unavailable","Return to the stable.")
+                self.button("Stable","stable",{},row=2)
+                return
+            hid = horse["id"]
+            self.text(horse["name"],horse["breed"]+" • "+horse_coat(horse).title()+"\n"+
+                "\n".join(f"**{k.title()}**: {horse['details']['stats'][k]}" for k in HORSE_STATS))
+            self.art = {"screen":"horse","coat":horse_coat(horse),"equipped":item_names(horse["details"].get("gear",{}))}
+            self.select("Choose coat",[(c.title(),c,"Appearance only") for c in sorted(ui_art.COATS)],
+                lambda v:("horse",s,lambda actor:store.set_coat(actor,hid,v) or "Appearance updated."))
+            self.button("Bind horse","horse",s,lambda actor:store.bind_horse(actor,hid) or "Horse bound.",row=2,disabled=p["horse_id"]==hid)
+            self.button("Horse equipment","gear",{"horse":hid},row=2)
+            self.button("Stable","stable",{},row=3)
+            return
+        if self.page in ("gear","shop"):
+            shop = self.page=="shop"
+            slots = list(STARTER)
+            selected = s.get("slot")
+            chosen = s.get("key")
+            hid = s.get("horse",p["horse_id"])
+            horse = next((h for h in p["horses"] if h["id"]==hid),None)
+            if not shop and selected in HORSE_SLOTS and horse:
+                self.art = {"screen":"horse","coat":horse_coat(horse),"equipped":item_names(horse["details"].get("gear",{})),"focus":selected}
+            else:
+                self.art = {"screen":"shop" if shop else "knight"}
+                if not shop:
+                    self.art.update(equipped=item_names(p["equipment"]),focus=selected)
+            self.text("Armoury Shop" if shop else "Equipment",f"Gold: **{p['gold']}**. Select a category, then an item. Purchases never auto-equip.")
+            self.select("Equipment category",[(k.title(),k,"") for k in slots],
+                lambda v:self.go(self.page,slot=v,horse=hid),row=0)
+            options = [(i.name,k,("Owned" if k in p["unlocks"] else f"{UNLOCKS[k][3]} gold" if k in UNLOCKS else "Available"))
+                for k,i in ITEMS.items() if i.slot==selected and (not shop or k in UNLOCKS)]
+            self.select("Choose item",options[:25],lambda v:self.go(self.page,slot=selected,horse=hid,key=v),row=1)
+            if chosen in ITEMS and ITEMS[chosen].slot==selected:
+                item = ITEMS[chosen]
+                info = item.description
+                if chosen in UNLOCKS:
+                    _,metric,needed,cost = UNLOCKS[chosen]
+                    info += f"\nRequires {needed} {metric.replace('_',' ')}; costs {cost} gold."
+                self.embed.add_field(name=item.name,value=info,inline=False)
+                if shop and chosen in UNLOCKS:
+                    self.button("Buy item","shop",s,lambda actor:f"Purchased. Gold remaining: {store.buy_equipment(actor,chosen)}",row=2,
+                                style=discord.ButtonStyle.primary,disabled=chosen in p["unlocks"])
+                elif not shop:
+                    self.button("Equip item","gear",s,lambda actor:store.equip(actor,selected,chosen,horse=hid if selected in HORSE_SLOTS else None) or "Equipment updated.",row=2,
+                                disabled=(chosen in UNLOCKS and chosen not in p["unlocks"]) or (selected in HORSE_SLOTS and horse is None))
+            self.button("Equipment" if shop else "Visit shop","gear" if shop else "shop",{},row=3)
+            return
+        if self.page=="injuries":
+            self.text("Infirmary","\n".join(f"• {w['key'].replace('_',' ').title()} — recovery {w['recovers_at']}" for w in p["injuries"]) or "No active injuries.")
+            self.art = {"screen":"injury"}
+            self.embed.add_field(name="Treatment",value="Natural recovery is active; paid treatments are planned for the next parity update.",inline=False)
+            return
+        if self.page=="training":
+            arena=s.get("arena","royal_lists")
+            npc=s.get("npc",OPPONENTS[0].key)
+            self.text("Training Yard","Choose a trainer and arena. 3 yard XP per bout, 30 XP/day, no gold. 120-second cooldown; injuries possible.")
+            self.art={"screen":"arena","arena":arena}
+            self.select("Trainer",[(n.name,n.key,f"Level {n.level} • {n.title}") for n in OPPONENTS],lambda v:self.go("training",arena=arena,npc=v),row=0)
+            self.select("Arena",[(a.name,k,"") for k,a in ARENAS.items()],lambda v:self.go("training",arena=v,npc=npc),row=1)
+            self.embed.add_field(name="Selected",value=f"{next(n.name for n in OPPONENTS if n.key==npc)} — {ARENAS[arena].name}")
+            self.tactic_form("Train with tactics","training",s,lambda actor,plan:self.result_notice(store.train(actor,npc,arena,plan)))
+            return
+        if self.page=="challenges":
+            self.text("Jousting Lists","Issue a challenge or open a pending challenge. Both riders must lock private tactics before the opponent accepts.")
+            self.select("Pending challenges",[(f"{a} vs {b}",cid,"") for cid,a,b in self.rows],lambda v:self.go("challenge",cid=v))
+            self.button("New challenge","new_challenge",{},row=2)
+            self.button("Refresh","challenges",{},row=2)
+            return
+        if self.page=="new_challenge":
+            arena = s.get("arena","royal_lists")
+            target = s.get("target")
+            self.text("Issue a challenge",f"Arena: {ARENAS[arena].name}\nOpponent: {s.get('target_name','Not selected')}")
+            self.art={"screen":"arena","arena":arena}
+            picker=discord.ui.UserSelect(placeholder="Choose an approved QA opponent",row=0)
+            async def pick(it):
+                member=picker.values[0]
+                if member.bot or member.id==self.session.owner or not self.session.policy.permits(it.guild_id,member.id):
+                    await it.response.send_message("Choose another approved QA member.",ephemeral=True)
+                    return
+                await self.session.act(it,self.revision,"new_challenge",{**s,"target":member.id,"target_name":member.display_name if isinstance(member,discord.Member) else member.name})
+            picker.callback=pick
+            self.add_item(picker)
+            self.select("Arena",[(a.name,k,"") for k,a in ARENAS.items()],lambda v:("new_challenge",{**s,"arena":v},None),row=1)
+            def issue(actor):
+                if not self.session.policy.permits(self.session.policy.guild,target):
+                    raise GameplayError("Opponent unavailable.")
+                account=store.resolve_discord(target).id
+                cid=store.create_challenge(actor,account,arena)
+                return "Challenge issued: "+str(cid)+". Both riders can open it from their challenges menu."
+            self.button("Issue challenge","challenges",{},issue,row=2,style=discord.ButtonStyle.primary,disabled=target is None)
+            self.button("Back","challenges",{},row=3)
+            return
+        if self.page=="challenge":
+            d=self.detail
+            self.text("Challenge",f"{ARENAS[d['arena']].name} • {d['status'].title()}\nRed locked: {d['locked_a']} • Blue locked: {d['locked_b']}\nYour tactics: "+("locked" if d["your_plan"] else "not selected"))
+            self.art={"screen":"arena","arena":d["arena"]}
+            if d["status"]=="pending":
+                if not d["your_plan"]:
+                    self.tactic_form("Lock private tactics","challenge",s,lambda actor,plan:store.lock_tactics(actor,s["cid"],plan) or "Tactics locked.")
+                self.button("Accept","challenges",{},lambda actor:self.result_notice(store.accept(actor,s["cid"])),row=3,style=discord.ButtonStyle.primary,
+                    disabled=d["your_seat"]!="b" or not (d["locked_a"] and d["locked_b"]))
+                self.button("Decline","challenges",{},lambda actor:store.decline(actor,s["cid"]) or "Challenge closed.",row=3)
+            self.button("Refresh","challenge",s,row=3)
+            self.button("Back","challenges",{},row=3)
+            return
+        if self.page=="replay":
+            self.text("Match Replay","Enter a match ID from a completed joust. Only your own recorded matches can be retrieved.")
+            self.form("Find match","Replay a saved match",[("id","Match ID","UUID from match recap",None,36)],
+                lambda actor,values:self.result_notice(store.replay(actor,values["id"])),"replay",{})
+            return
+        self.text("Unavailable","Return to the main menu.")
+
+    @staticmethod
+    def result_notice(journal):
+        from services.hosted_discord import score_text
+        return score_text(journal)
+
+    def tactic_form(self,label,page,state,operation):
+        def submit(actor,values):
+            advanced=[v.strip().lower() for v in values["advanced"].split(",")]
+            if len(advanced)!=3:
+                raise GameplayError("Enter guard, charge and lance control.")
+            plan=TacticPlan(values["style"].strip().lower(),values["target"].strip().lower(),
+                values["move"].strip().lower(),*advanced)
+            return operation(actor,plan)
+        self.form(label,"Choose private tactics",[
+            ("style","Style: cautious / balanced / aggressive","balanced","balanced",20),
+            ("target","Target: shield / lance / rider","shield","shield",20),
+            ("move","Manoeuvre (use none for no move)","precision_strike, shield_brace, etc.","none",30),
+            ("advanced","Guard, charge, lance control","square, balanced, balanced","square, balanced, balanced",80),
+        ],submit,page,state,row=2)
