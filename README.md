@@ -1,3 +1,12 @@
+## v2.9.8g5 — Royal Administration
+
+Private administrator controls, one-use invitation and password recovery
+services, audit history, diagnostics, respec and honorary standards.
+Schema 6. Destructive maintenance remains disabled pending backup and restore
+acceptance. See [operator guide](docs/admin-v298g5.md).
+
+---
+
 ## v2.9.8g4 — Achievements, Banners & Daily Objectives
 
 Original 30 titles and eight tournament trophies, recorded banner snapshots,
