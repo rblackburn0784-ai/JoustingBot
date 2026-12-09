@@ -25,6 +25,7 @@ MAX_MANIFEST = 2_000_000
 SHA = re.compile(r"[0-9a-f]{64}")
 EXACT = {p for _, paths, _, _ in _specs() for p in paths}
 EXTRA = (
+    re.compile(r"assets/ui/arenas/(royal_lists|muddy_field|frozen_ground|wind_swept|festival_arena|war_torn)\.png"),
     re.compile(r"assets/jousting/horses/(Bay|Black|Chestnut|Grey|White)/(Idle|Gallop|Rear|Refusal|Slip)/[a-z]+_[0-9]{2,3}\.png"),
     re.compile(r"assets/jousting/knights/(red|blue)_knight/(gallop|impact|lower_lance|unhorsed)/(red|blue)_knight_(gallop|impact|lower_lance|unhorsed)_(left|right)_[0-9]{2,3}\.png"),
     re.compile(r"assets/jousting/effects/animation_frames/(dust_1|dust_2|splinter|impact_flash|stars)/[a-z0-9_]+_[0-9]{2,3}\.png"),

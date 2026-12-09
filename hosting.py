@@ -8,7 +8,7 @@ import logging
 import os
 from typing import Mapping
 
-VERSION = "2.9.8e"
+VERSION = "2.9.8f"
 LOG = logging.getLogger("joust.hosting")
 
 
@@ -69,6 +69,10 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     logging.basicConfig(level=logging.INFO)
+    if os.environ.get("JOUST_ROLE") == "discord-qa":
+        from services.hosted_discord import run_gateway
+        run_gateway()
+        return
     settings = Settings.from_env(os.environ)
     dsn = os.environ.get("DATABASE_URL")
     if settings.environment == "production" and not dsn:

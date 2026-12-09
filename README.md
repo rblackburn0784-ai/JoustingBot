@@ -1,3 +1,11 @@
+## v2.9.8f — Hosted Discord Bot (restricted QA adapter)
+
+Introduces an explicitly enabled, guild- and tester-allowlisted /lists
+gateway backed by shared PostgreSQL services. Legacy local bot remains
+separate. No public cutover yet. See [private QA setup](docs/discord-v298f.md).
+
+---
+
 ## v2.9.8e — Graphical Asset Infrastructure
 
 Versioned original PNG distribution, checksummed manifests, R2-compatible
