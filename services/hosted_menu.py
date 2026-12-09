@@ -30,7 +30,7 @@ from services.training import OPPONENTS
 
 LOG = logging.getLogger("joust.menu")
 PAGE_SIZE = 20
-VERSION = "2.9.8g6a"
+VERSION = "2.9.8g6b"
 FUTURE = ("Public website access",)
 
 

@@ -31,3 +31,8 @@ class ActivationTests(unittest.TestCase):
         with patch("hosting.prepare_artwork",side_effect=SystemExit("art missing")),patch("services.hosted_discord.initialize") as db:
             with self.assertRaises(SystemExit):run_gateway(VALID)
             db.assert_not_called()
+
+    def test_disposable_exception_requires_explicit_opt_in(self):
+        check({**VALID,"JOUST_QA_BACKUP_VERIFIED":"false","JOUST_QA_DISPOSABLE_DB":"true"})
+        with self.assertRaises(ValueError):
+            check({**VALID,"JOUST_QA_BACKUP_VERIFIED":"false","JOUST_QA_DISPOSABLE_DB":"true","JOUST_QA_LEGACY_STOPPED":"false"})

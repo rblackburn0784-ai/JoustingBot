@@ -16,6 +16,8 @@ def check(env):
         raise ValueError("Explicit discord-qa role required")
     policy=QAPolicy.from_env(env)
     for k in CONFIRMATIONS:
+        if k=="JOUST_QA_BACKUP_VERIFIED" and env.get("JOUST_QA_DISPOSABLE_DB")=="true":
+            continue
         if env.get(k)!="true":raise ValueError("Operator confirmation required: "+k)
     if env.get("JOUST_REQUIRE_FULL_ART")!="true":
         raise ValueError("Full artwork required for live QA")

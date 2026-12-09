@@ -34,7 +34,24 @@ def migration_files():
     return result
 
 
-def migrate(dsn: str, *, schema: str = DEFAULT_SCHEMA) -> int:
+def _disposable_gate(conn,schema):
+    tables=[r[0] for r in conn.execute(
+        "SELECT tablename FROM pg_tables WHERE schemaname=%s ORDER BY tablename",(schema,))]
+    if tables:
+        conn.execute(sql.SQL("LOCK TABLE {} IN SHARE ROW EXCLUSIVE MODE").format(
+            sql.SQL(",").join(sql.Identifier(schema,t) for t in tables)))
+    if "admin_audit" in tables and conn.execute(
+        "SELECT 1 FROM admin_audit WHERE action='disposable_qa_authorized' AND actor_id IS NULL AND subject_id IS NULL").fetchone():
+        return False
+    for table in tables:
+        if table in ("schema_migrations","realms"):
+            continue
+        if conn.execute(sql.SQL("SELECT 1 FROM {} LIMIT 1").format(sql.Identifier(schema,table))).fetchone():
+            raise MigrationError("Disposable QA requires an unused database or prior QA authorization")
+    return True
+
+
+def migrate(dsn: str, *, schema: str = DEFAULT_SCHEMA, disposable_qa: bool = False) -> int:
     if not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", schema):
         raise MigrationError("Invalid database schema")
     files = migration_files()
@@ -54,19 +71,22 @@ def migrate(dsn: str, *, schema: str = DEFAULT_SCHEMA) -> int:
             raise MigrationError("Migration ledger has gaps")
         if any(expected.get(version) != digest for version, digest in applied.items()):
             raise MigrationError("Unknown or changed applied migration")
+        mark_qa = _disposable_gate(conn,schema) if disposable_qa else False
         for version, digest, body in files:
             if version not in applied:
                 conn.execute(body)
                 conn.execute("INSERT INTO schema_migrations(version, checksum) VALUES (%s, %s)",
                              (version, digest))
+        if mark_qa:
+            conn.execute("INSERT INTO admin_audit(action) VALUES ('disposable_qa_authorized')")
     return SCHEMA_VERSION
 
 
-def initialize(dsn: str, *, attempts: int = 6) -> int:
+def initialize(dsn: str, *, attempts: int = 6, disposable_qa: bool = False) -> int:
     # Retry connection/startup failures only; bad schema or SQL fails closed.
     for attempt in range(attempts):
         try:
-            return migrate(dsn)
+            return migrate(dsn, disposable_qa=True) if disposable_qa else migrate(dsn)
         except psycopg.OperationalError as exc:
             if attempt + 1 == attempts:
                 raise MigrationError("Database unavailable") from None

@@ -26,3 +26,6 @@ or registration routes. Test /lists menu and /lists admin, create a knight
 and horse, train and replay, check injury/XP persistence, then add approved
 testers to exercise challenges and four-player tournaments. Public launch
 requires actual Discord acceptance and backup policy, not merely CI.
+
+## v2.9.8g6b disposable QA exception
+Explicit operator opt-in JOUST_QA_DISPOSABLE_DB=true permits first activation without a production backup only if every existing application table other than the realm and migration ledger is empty. Exact SQL checks run under table locks in the migration transaction. A durable audit marker permits QA restarts. No deletion or reset occurs. Keep public registration locked; remove disposable opt-in and require a real verified backup before non-disposable gameplay. The legacy-stop confirmation remains mandatory.

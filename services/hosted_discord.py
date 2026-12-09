@@ -29,7 +29,7 @@ from services.tactics import TacticPlan
 from services.shared_replay import playback_frames
 
 LOG = logging.getLogger("joust.hosted")
-VERSION = "2.9.8g6a"
+VERSION = "2.9.8g6b"
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -336,7 +336,14 @@ def run_gateway(env=None):
     if env.get("JOUST_QA_ART_SMOKE")=="true":
         from services.hosted_acceptance import render_smoke
         LOG.info("Cinematic acceptance: %s",render_smoke())
-    version=initialize(dsn)
+    disposable = env.get("JOUST_QA_DISPOSABLE_DB")=="true" and env.get("JOUST_QA_BACKUP_VERIFIED")!="true"
+    try:
+        version=initialize(dsn,disposable_qa=True) if disposable else initialize(dsn)
+    except Exception as exc:
+        LOG.error("QA database initialization refused (%s)",type(exc).__name__)
+        raise SystemExit("QA database initialization failed") from None
+    if disposable:
+        LOG.warning("Disposable private QA database authorized; no production backup asserted")
     LOG.info("Hosted QA PostgreSQL schema version=%s",version)
     store=RoyalStore(dsn)
     owner=env.get("JOUST_BOOTSTRAP_ADMIN_DISCORD_ID")
