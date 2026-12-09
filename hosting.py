@@ -8,7 +8,7 @@ import logging
 import os
 from typing import Mapping
 
-VERSION = "2.9.8d"
+VERSION = "2.9.8e"
 LOG = logging.getLogger("joust.hosting")
 
 
@@ -80,6 +80,23 @@ def main():
         except Exception as exc:
             raise SystemExit(f"Database initialization failed ({type(exc).__name__})") from None
         LOG.info("PostgreSQL schema version=%s", version)
+    from services.asset_health import audit_assets, BASE
+    origin = os.environ.get("JOUST_ASSET_BASE_URL")
+    pin = os.environ.get("JOUST_ASSET_MANIFEST_SHA256")
+    if origin or pin:
+        if not origin or not pin:
+            raise SystemExit("Both artwork origin and manifest checksum are required")
+        from services.asset_distribution import hydrate
+        try:
+            art = hydrate(BASE,origin,pin)
+        except Exception as exc:
+            raise SystemExit(f"Artwork hydration failed ({type(exc).__name__})") from None
+        LOG.info("Artwork cache: downloaded=%s cached=%s",art["downloaded"],art["cached"])
+    report = audit_assets()
+    LOG.info("Graphics: %s/%s installed; missing=%s invalid=%s",
+             report["present"],report["expected"],report["missing"],len(report["errors"]))
+    if os.environ.get("JOUST_REQUIRE_FULL_ART")=="true" and not report["ready_for_full_graphics"]:
+        raise SystemExit("Full artwork required but unavailable")
     LOG.info("Jousting %s: %s foundation; gameplay and registration disabled",
              VERSION, settings.environment)
     with ThreadingHTTPServer(("0.0.0.0", settings.port), Handler) as server:

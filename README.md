@@ -1,3 +1,12 @@
+## v2.9.8e — Graphical Asset Infrastructure
+
+Versioned original PNG distribution, checksummed manifests, R2-compatible
+public object URLs and optional Railway startup hydration. Shared saved-match
+replay adapter; no combat resimulation. Full artwork remains separately
+distributed. See [artwork preparation and R2 setup](docs/art-v298e.md).
+
+---
+
 ## v2.9.8d — Combat Transactions & Exploit Prevention
 
 Shared PostgreSQL competitive challenges, private tactics, persistent cooldowns,
