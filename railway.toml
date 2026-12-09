@@ -1,0 +1,13 @@
+# Safe foundation deployment only. Do not start a live gateway before the
+# PostgreSQL/game-service cutover. The existing local bot uses python main.py.
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+startCommand = "python -m hosting"
+healthcheckPath = "/healthz"
+healthcheckTimeout = 30
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 3
+numReplicas = 1
