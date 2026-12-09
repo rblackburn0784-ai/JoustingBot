@@ -1,3 +1,24 @@
+## v2.9.8 — Railway Deployment Foundations
+
+**Current foundation release:** v2.9.8. Existing local bot gameplay remains v2.9.7a.
+
+Adds a non-root Docker image, Railway health-only hosting, environment guards,
+and invitation-only account credential primitives. No email addresses are
+required or collected. Website accounts will use admin-issued single-use
+registration links, unique login IDs, passwords and admin-approved reset links.
+
+Hosted gameplay and account registration are deliberately disabled until the
+shared PostgreSQL store, transactional token claims and cross-platform player
+identity are implemented. Local Discord commands and existing save files remain
+unchanged. Do not run a second gateway instance or deploy the legacy JSON bot to
+ephemeral storage.
+
+See [the Railway foundation guide](docs/railway-v298.md) for the deployment,
+account-security and cutover contract. Run the v2.9.8 targeted tests with
+`python -m unittest discover -s tests -p 'test_v298_hosting.py' -v`.
+
+---
+
 ## v2.9.7a — Circuit Integrity & UX
 
 **Current version:** v2.9.7a — Circuit Integrity & UX
