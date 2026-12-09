@@ -29,7 +29,7 @@ from services.tactics import TacticPlan
 from services.shared_replay import playback_frames
 
 LOG = logging.getLogger("joust.hosted")
-VERSION = "2.9.8g"
+VERSION = "2.9.8g1"
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -157,7 +157,14 @@ class HostedClient(discord.Client):
         except Exception as exc:
             LOG.warning("QA operation failed (%s)",type(exc).__name__)
             result = "The service could not complete that action. Check your profile before retrying."
-        if isinstance(result,discord.Embed):
+        from services.hosted_playback import Cinematic,play
+        if isinstance(result,Cinematic):
+            try:
+                await play(interaction,result)
+            except Exception as exc:
+                LOG.warning("Saved match presentation failed (%s)",type(exc).__name__)
+                await interaction.followup.send("Match saved. Replay ID: "+str(result.journal["id"]),ephemeral=True)
+        elif isinstance(result,discord.Embed):
             await interaction.followup.send(embed=result,ephemeral=True)
         else:
             await interaction.followup.send(str(result)[:1900],ephemeral=True)
@@ -239,9 +246,10 @@ class HostedClient(discord.Client):
                               arena=[app_commands.Choice(name=v.name,value=k) for k,v in ARENAS.items()])
         async def train(it:discord.Interaction,trainer:app_commands.Choice[str],arena:app_commands.Choice[str],
                         style:str="balanced",target:str="shield",manoeuvre:str="none",
-                        guard:str="square",charge:str="balanced",lance_control:str="balanced"):
-            await self._call(it,lambda actor:score_text(self.store.train(actor,trainer.value,arena.value,
-                TacticPlan(style,target,manoeuvre,guard,charge,lance_control))))
+                        guard:str="square",charge:str="balanced",lance_control:str="balanced",reduced_motion:bool=False):
+            from services.hosted_playback import Cinematic
+            await self._call(it,lambda actor:Cinematic(self.store.train(actor,trainer.value,arena.value,
+                TacticPlan(style,target,manoeuvre,guard,charge,lance_control)),reduced_motion))
 
         @group.command(name="challenge",description="Challenge another approved QA member")
         @app_commands.choices(arena=[app_commands.Choice(name=v.name,value=k) for k,v in ARENAS.items()])
@@ -275,8 +283,9 @@ class HostedClient(discord.Client):
             await self._call(it,op)
 
         @group.command(name="accept",description="Accept a challenge after both riders lock tactics")
-        async def accept(it:discord.Interaction,challenge_id:str):
-            await self._call(it,lambda actor:score_text(self.store.accept(actor,challenge_id)))
+        async def accept(it:discord.Interaction,challenge_id:str,reduced_motion:bool=False):
+            from services.hosted_playback import Cinematic
+            await self._call(it,lambda actor:Cinematic(self.store.accept(actor,challenge_id),reduced_motion))
 
         @group.command(name="decline",description="Decline or withdraw a pending challenge")
         async def decline(it:discord.Interaction,challenge_id:str):
@@ -286,8 +295,9 @@ class HostedClient(discord.Client):
             await self._call(it,op)
 
         @group.command(name="replay",description="Read your saved match result without rerolling")
-        async def replay(it:discord.Interaction,match_id:str):
-            await self._call(it,lambda actor:score_text(self.store.replay(actor,match_id)))
+        async def replay(it:discord.Interaction,match_id:str,reduced_motion:bool=False):
+            from services.hosted_playback import Cinematic
+            await self._call(it,lambda actor:Cinematic(self.store.replay(actor,match_id),reduced_motion))
 
         @group.command(name="link_web",description="Create a private one-use website linking token")
         async def link_web(it:discord.Interaction):

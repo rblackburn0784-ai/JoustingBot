@@ -148,7 +148,7 @@ def final(result, prepared) -> bytes:
     image = background("final", arena_key)
     draw = ImageDraw.Draw(image)
     backdrop(draw, "THE GRAND LISTS · FINAL SCORE")
-    winner = "HONOURS EVEN" if result.winner == "Draw" else f"VICTOR: {result.winner}"
+    winner = "HONOURS EVEN" if getattr(result, "winner_side", None) == "draw" or (getattr(result, "winner_side", None) is None and result.winner == "Draw") else f"VICTOR: {result.winner}"
     text_center(draw, 136, winner, 38, GOLD, True)
     draw.rounded_rectangle((75, 220, 543, 505), radius=16, fill=(34, 49, 67), outline=GOLD, width=2)
     draw.rounded_rectangle((657, 220, 1125, 505), radius=16, fill=(34, 49, 67), outline=GOLD, width=2)

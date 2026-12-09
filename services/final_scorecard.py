@@ -47,6 +47,11 @@ BOTTOM_RECTS = {
 
 def template_colour(result) -> str | None:
     """Only select victory artwork for the actual recorded winner."""
+    # Validated hosted journals carry an explicit winning seat, including
+    # same-name opponents and a knight named "Draw". Legacy behavior stays.
+    side = getattr(result, "winner_side", None)
+    if side in ("a", "b", "draw"):
+        return {"a":"red","b":"blue","draw":None}[side]
     if result.winner == result.fighter_a:
         return "red"
     if result.winner == result.fighter_b:

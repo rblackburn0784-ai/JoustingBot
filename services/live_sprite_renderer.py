@@ -154,7 +154,7 @@ def render_live_pass(result, fighter_a, fighter_b, arena_key, log,
                      score_before, score_after, *, atlas=None, horse_a=None,
                      horse_b=None, max_kib=7500, show_ticker=True,
                      reduced_motion=False, out_stem=None,
-                     banner_a=None, banner_b=None, npc_a=False, npc_b=False):
+                     banner_a=None, banner_b=None, npc_a=False, npc_b=False, render_dir=None):
     """Generate one pass file, never the entire match in a single recap dump."""
     atlas = atlas or AssetCatalog()
     coat_a = _coat(atlas, fighter_a, horse_a)
@@ -176,15 +176,16 @@ def render_live_pass(result, fighter_a, fighter_b, arena_key, log,
             kind, affected, winner, commentary=ticker,
             banner_a=banner_a, banner_b=banner_b, npc_a=npc_a, npc_b=npc_b,
         ))
-    RENDER_DIR.mkdir(parents=True, exist_ok=True)
+    directory = Path(render_dir) if render_dir is not None else RENDER_DIR
+    directory.mkdir(parents=True, exist_ok=True)
     stem = re.sub(r"[^A-Za-z0-9_-]", "_", str(out_stem or "joust"))[:42]
     key = uuid.uuid4().hex[:10]
     if reduced_motion:
-        path = RENDER_DIR / f"{stem}_pass_{int(log.pass_no):02d}_{key}.png"
+        path = directory / f"{stem}_pass_{int(log.pass_no):02d}_{key}.png"
         frames[0].convert("RGB").save(path, optimize=True)
         duration = 1400
     else:
-        path = RENDER_DIR / f"{stem}_pass_{int(log.pass_no):02d}_{key}.gif"
+        path = directory / f"{stem}_pass_{int(log.pass_no):02d}_{key}.gif"
         _save_gif(frames, script, path, max_kib)
         duration = sum(item.duration_ms for item in script)
     return PassClip(path, duration, int(log.pass_no), tuple(score_before),

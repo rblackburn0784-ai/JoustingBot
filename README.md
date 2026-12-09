@@ -1,3 +1,12 @@
+## v2.9.8g1 — Cinematic Jousting Experience
+
+Private hosted Discord playback of the saved authoritative match journal:
+arena introduction, animated passes, original victory cards, reduced motion,
+same-message editing and safe recovery. No combat rerolls or new rewards.
+See [cinematic integration](docs/playback-v298g1.md).
+
+---
+
 ## v2.9.8g — Hosted Bot Consolidation: interactive menus
 
 Private single-message illustrated /lists menu using the shared PostgreSQL

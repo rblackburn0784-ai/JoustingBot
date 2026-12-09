@@ -23,7 +23,7 @@ from services.training import OPPONENTS
 
 LOG = logging.getLogger("joust.menu")
 PAGE_SIZE = 20
-VERSION = "2.9.8g"
+VERSION = "2.9.8g1"
 FUTURE = ("Tournaments & Noble Houses", "Titles & daily objectives", "Horse care & paid treatment", "Administration")
 
 
@@ -61,6 +61,7 @@ class Session:
     store: object
     owner: int
     revision: int = 0
+    reduced_motion: bool = False
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def actor(self):
@@ -129,6 +130,17 @@ class Session:
                     notice = await asyncio.to_thread(invoke) or ""
                 except Exception as exc:
                     notice = safe_error(exc)
+            from services.hosted_playback import Cinematic,play
+            if isinstance(notice,Cinematic):
+                self.revision += 1
+                # Re-enable navigation only after the last saved pass.
+                result_view=Menu(self,self.revision,"result",{"id":notice.journal["id"]},None)
+                try:
+                    await play(it,Cinematic(notice.journal,self.reduced_motion),view=result_view)
+                except Exception as exc:
+                    LOG.warning("Saved match presentation failed (%s)",type(exc).__name__)
+                    await self.show(it,"home",{},"Match saved. Use /lists replay with ID "+str(notice.journal["id"]))
+                return
             try:
                 await self.show(it,page,state,notice)
             except Exception as exc:
@@ -251,9 +263,16 @@ class Menu(discord.ui.View):
                 ("Infirmary","injuries"),("Match replay","replay"),("Account","account"),("Coming soon","future")]
             for i,(label,page) in enumerate(pages):
                 self.button(label,page,{},row=i//4)
+            def toggle(actor):
+                self.session.reduced_motion = not self.session.reduced_motion
+                return "Reduced motion "+("enabled." if self.session.reduced_motion else "disabled.")
+            self.button("Motion: reduced" if self.session.reduced_motion else "Motion: animated","home",{},toggle,row=3)
             self.art = {"screen":"arena","arena":"royal_lists"}
             return
         self.home()
+        if self.page=="result":
+            self.button("Replay match","result",s,lambda actor:self.result_notice(store.replay(actor,s["id"])),row=2)
+            return
         if self.page=="future":
             self.text("Under development","\n".join("• "+name for name in FUTURE)+"\nThese features are not yet available in hosted QA.")
             self.art = {"screen":"tournament"}
@@ -408,8 +427,8 @@ class Menu(discord.ui.View):
 
     @staticmethod
     def result_notice(journal):
-        from services.hosted_discord import score_text
-        return score_text(journal)
+        from services.hosted_playback import Cinematic
+        return Cinematic(journal)
 
     def tactic_form(self,label,page,state,operation):
         def submit(actor,values):

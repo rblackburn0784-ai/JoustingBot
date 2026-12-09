@@ -55,6 +55,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_v298f_hosted.py' -v
       - name: Run hosted interactive menu tests
         run: python -m unittest discover -s tests -p 'test_v298g_menu.py' -v
+      - name: Run cinematic saved-journal playback tests
+        run: python -m unittest discover -s tests -p 'test_v298g1_playback.py' -v
       - name: Run regression suite
         run: python -m unittest discover -s tests -v
       - name: Build and check container
