@@ -106,7 +106,7 @@ def tile(href,key,num,title,desc):
 
 def home():
     return layout("/","Welcome",hero("Ride for honour.\nFight for glory.","A MEDIEVAL JOUSTING REALM","hero","Forge your knight, raise your standard and ride into the Grand Lists.")+
-        '''<section class="notice" aria-label="Development status"><span class="seal" aria-hidden="true">✦</span><div><strong>By decree of the Crown</strong><p>Explore the realm and its knightly orders. Access is by private invitation when enabled; playable website features are still being prepared.</p></div><a href="/register">Invitation access ›</a></section>
+        '''<section class="notice" aria-label="Development status"><span class="seal" aria-hidden="true">✦</span><div><strong>By decree of the Crown</strong><p>Explore the realm and its knightly orders. Access is by private invitation when enabled; private QA riders can manage their knight and joust; tournaments and honours are still being prepared.</p></div><a href="/register">Invitation access ›</a></section>
 <section class="realm"><div class="section-heading"><p class="eyebrow">DISCOVER THE REALM</p><h2>Choose your path</h2><p>Explore the halls, stables and arenas that will form your adventure.</p></div><div class="grid">'''+
         "".join(tile(*t) for t in TILES)+'''</div></section>
 <section class="pledge"><h2>One knight. One career.</h2><p>Standalone website accounts are invitation-only, with optional Discord linking and shared progress. No email required.</p><a class="secondary" href="/login">Enter the registry ›</a></section>''')
@@ -122,7 +122,7 @@ def guide(path):
         extra='<h2>Coat gallery</h2><div class="gallery">'+"".join(
             f'<figure>{image("horse-"+c,c.title()+" horse")}<figcaption>{esc(c.title())}</figcaption></figure>' for c in COATS)+"</div>"
     return layout(path,title,hero(title,"THE GRAND LISTS",key,subtitle)+
-        '<div class="notice"><span class="seal" aria-hidden="true">✦</span><div><strong>Realm guide</strong><p>This is an illustrated preview, not your live character or inventory. Live gameplay is still being prepared.</p></div></div>'+
+        '<div class="notice"><span class="seal" aria-hidden="true">✦</span><div><strong>Realm guide</strong><p>This is an illustrated preview, not your live character or inventory. Sign in to your private account to enter playable chambers.</p></div></div>'+
         '<section class="realm"><div class="feature-grid">'+cards+"</div>"+extra+"</section>")
 
 def access_page(path):

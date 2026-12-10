@@ -9,6 +9,7 @@ from services.economy_rules import STARTER
 from web_preview.server import make_server
 from web_preview import royal_stables as stable
 from web_preview import royal_armoury as armoury
+from web_preview import training_yard as yard
 
 def main():
     output=Path("website-acceptance");output.mkdir(exist_ok=True)
@@ -38,6 +39,14 @@ def main():
         assert status==200
         preview.routes[path]=Response(200,"text/html; charset=utf-8",layout(path,"Armoury acceptance",
             statusbar({"name":profile["name"],"gold":125,"xp":27,"injuries":0},seal)+body,private=True))
+    yard_profile={**gear_profile,"drills":{"mastery":3,"completed":0,"available":list(yard.DRILLS)},"support_ready":False,
+        "injuries":[{"id":1,"key":"jarred_wrist","recovers_at":"2026-12-12T00:00:00+00:00","details":{"severity":"moderate"}}]}
+    yard_state={"busy":False,"cooldowns":{},"xp_today":3,"opponents":[{"account":2,"name":"Sir Rival"}],"challenges":[],"history":[]}
+    for path,real in (("/visual/yard",yard.PATH),("/visual/challenges",yard.CHALLENGES),("/visual/drills",yard.DRILL),("/visual/infirmary",yard.CARE)):
+        body,status=yard.render(yard_profile,yard_state,seal,real)
+        assert status==200
+        preview.routes[path]=Response(200,"text/html; charset=utf-8",layout(path,"Yard acceptance",
+            statusbar({"name":profile["name"],"gold":125,"xp":27,"injuries":1},seal)+body,private=True))
     server=make_server(0,preview,host="127.0.0.1")
     thread=Thread(target=server.serve_forever,daemon=True);thread.start()
     base=f"http://127.0.0.1:{server.server_port}"
@@ -70,7 +79,7 @@ def main():
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,path)
                     assert page.locator("[data-allocation]").count()==1
                     page.screenshot(path=str(output/(label+"-"+path.rsplit("/",1)[1]+".png")),full_page=True)
-                for path in ("/visual/stable","/visual/mount","/visual/new-mount","/visual/armoury","/visual/merchant","/visual/lances","/visual/tack","/visual/purchase","/visual/presets"):
+                for path in ("/visual/stable","/visual/mount","/visual/new-mount","/visual/armoury","/visual/merchant","/visual/lances","/visual/tack","/visual/purchase","/visual/presets","/visual/yard","/visual/challenges","/visual/drills","/visual/infirmary"):
                     assert page.goto(base+path).status==200
                     page.locator("img").evaluate_all("(images) => images.forEach(i => i.loading = 'eager')")
                     page.wait_for_function("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)")

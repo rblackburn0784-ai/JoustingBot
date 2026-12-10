@@ -53,13 +53,14 @@ class WebIdentity(RoyalStore):
                 AND m.completed_at>=%s AND m.completed_at<%s""",(kid,day,day+timedelta(days=1))).fetchone()[0]
             cooldowns={key:max(0,int((at-now).total_seconds()+0.999)) for key,at in conn.execute(
                 "SELECT action_key,available_at FROM cooldowns WHERE knight_id=%s",(kid,))}
-            rows=conn.execute("""SELECT c.id,ka.name,kb.name,c.status,c.expires_at,c.arena_key
+            rows=conn.execute("""SELECT c.id,ka.name,kb.name,c.status,c.expires_at,c.details->>'arena'
                 FROM challenges c JOIN knights ka ON ka.id=c.challenger_id JOIN knights kb ON kb.id=c.opponent_id
                 WHERE (c.challenger_id=%s OR c.opponent_id=%s)
                 ORDER BY c.expires_at DESC,c.id DESC LIMIT 30""".replace("c.arena_key","c.details->>'arena'"),(kid,kid))
             challenges=[{"id":str(cid),"a":a,"b":b,"status":"expired" if status=="pending" and at<=now else status,
                 "expires_at":at.isoformat(),"arena":arena} for cid,a,b,status,at,arena in rows]
-            busy=any(x["status"] in ("pending","accepted") for x in challenges)
+            busy=bool(conn.execute("""SELECT 1 FROM challenges WHERE (challenger_id=%s OR opponent_id=%s)
+                AND (status='accepted' OR (status='pending' AND expires_at>clock_timestamp())) LIMIT 1""",(kid,kid)).fetchone())
             opponents=[{"account":aid,"name":name} for aid,name in conn.execute("""SELECT a.id,k.name FROM accounts a
                 JOIN knights k ON k.account_id=a.id JOIN knight_loadouts l ON l.knight_id=k.id
                 WHERE a.status='active' AND a.id<>%s AND k.realm_id=%s AND l.horse_id IS NOT NULL

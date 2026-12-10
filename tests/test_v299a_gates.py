@@ -352,6 +352,114 @@ class GatesTests(unittest.TestCase):
         self.assertEqual(self.post("/hall/armoury/equip",slot="helm",item="helm_plain",horse="none")[0],303)
         self.assertEqual(self.store.profile(acct.id)["equipment"]["helm"],"helm_watchful")
 
+    def yard_player(self,name,discord=None):
+        from services.character_rules import STATS,HORSE_STATS
+        acct=self.store.redeem_invite(self.store.issue_invite(self.admin,name),name,PW)
+        self.store.create_knight(acct.id,name,dict(zip(STATS,(4,4,3,3,3,3))))
+        self.store.bind_horse(acct.id,self.store.create_horse(acct.id,"Mount","Courser",dict(zip(HORSE_STATS,(5,5,5,5,4)))))
+        if discord:self.store.attach_discord(self.store.issue_discord_seal(self.store.login(name,PW),PW),discord)
+        return acct.id
+
+    def test_yard_training_replay_and_drill(self):
+        from services.tactics import TacticPlan
+        from services.shared_gameplay import GameplayError
+        from unittest.mock import patch
+        actor=self.yard_player("yard_rider")
+        self.request("GET","/login")
+        self.assertEqual(self.post("/login",player_id="yard_rider",password=PW)[0],303)
+        body=self.request("GET","/hall/training")[2]
+        self.assertIn(b"The Black Knight",body)
+        values={"npc":"osric","arena":"royal_lists","request":str(uuid.uuid4()),**TacticPlan().as_dict()}
+        status,h,_=self.post("/hall/training/train",**values)
+        self.assertEqual(status,303);match=h["Location"]
+        self.assertIn(b"Pass 1",self.request("GET",match)[2])
+        self.assertEqual(self.post("/hall/training/train",**values)[1]["Location"],match)
+        self.assertEqual(self.post("/hall/training/train",**{**values,"request":str(uuid.uuid4())})[0],400)
+        self.assertEqual(self.store.profile(actor)["gold"],0)
+        self.assertEqual(self.store.profile(actor)["xp"],3)
+        self.assertEqual(self.store.yard_state(actor)["xp_today"],3)
+        self.assertIn(match.encode(),self.request("GET","/hall/training/history")[2])
+        with patch("services.shared_care.secrets.randbelow",return_value=19):
+            status,h,_=self.post("/hall/training/attempt",drill="accuracy")
+        self.assertEqual(status,303)
+        self.assertIn(b"Success",self.request("GET",h["Location"])[2])
+        with self.assertRaises(GameplayError):self.store.run_drill(actor,"accuracy")
+        self.assertEqual(self.store.profile(actor)["xp"],3)
+        self.assertEqual(self.store.profile(actor)["drills"]["mastery"],1)
+        with self.store.transaction() as conn:
+            conn.execute("UPDATE cooldowns SET available_at=now()-interval '1 second'")
+        self.assertEqual(self.post("/hall/training/train",**values)[1]["Location"],match)
+        self.assertEqual(self.store.profile(actor)["xp"],3)
+
+    def test_yard_cross_interface_challenge_and_private_tactics(self):
+        from services.tactics import TacticPlan
+        from services.royal_admin import RoyalStore
+        web=self.yard_player("web_jouster")
+        discord=self.yard_player("discord_jouster",102)
+        stranger=self.yard_player("other_jouster")
+        gateway=RoyalStore(self.dsn,schema=self.schema)
+        self.request("GET","/login")
+        self.assertEqual(self.post("/login",player_id="web_jouster",password=PW)[0],303)
+        self.assertIn(b"discord_jouster",self.request("GET","/hall/training/challenges")[2])
+        values={"opponent":discord,"arena":"royal_lists","request":str(uuid.uuid4())}
+        status,h,_=self.post("/hall/training/issue",**values)
+        self.assertEqual(status,303);path=h["Location"];cid=path.rsplit("/",1)[1]
+        self.assertEqual(self.post("/hall/training/issue",**values)[1]["Location"],path)
+        self.assertEqual(self.post("/hall/training/accept",challenge=cid)[0],400)
+        gateway.lock_tactics(discord,cid,TacticPlan(style="aggressive",manoeuvre="reckless_charge"))
+        with self.store.web_actor(self.jar[SESSION]) as actor:
+            self.assertIsNone(self.store.yard_challenge(actor,cid)["your_plan"])
+            with self.assertRaises(IdentityError):self.store.profile(discord)
+        self.assertEqual(self.post("/hall/training/lock",challenge=cid,**TacticPlan().as_dict())[0],303)
+        journal=gateway.accept(discord,cid)
+        match="/hall/training/match/"+journal["id"]
+        self.assertEqual(self.request("GET",match)[0],200)
+        self.assertEqual(gateway.accept(discord,cid),journal)
+        self.assertEqual(len(self.store.yard_state(web)["history"]),1)
+        self.assertGreaterEqual(self.store.profile(web)["gold"],12)
+        self.jar={}
+        self.request("GET","/login")
+        self.assertEqual(self.post("/login",player_id="other_jouster",password=PW)[0],303)
+        self.assertEqual(self.request("GET",path)[0],404)
+        self.assertEqual(self.request("GET",match)[0],404)
+        self.assertEqual(self.post("/hall/training/accept",challenge=cid)[0],400)
+
+    def test_yard_web_accept_and_infirmary_receipt(self):
+        from services.tactics import TacticPlan
+        from psycopg.types.json import Jsonb
+        from unittest.mock import patch
+        from services.royal_admin import RoyalStore
+        a=self.yard_player("red_jouster",102);b=self.yard_player("blue_jouster")
+        gateway=RoyalStore(self.dsn,schema=self.schema)
+        cid=gateway.create_challenge(a,b,"royal_lists")
+        gateway.lock_tactics(a,cid,TacticPlan())
+        self.request("GET","/login")
+        self.assertEqual(self.post("/login",player_id="blue_jouster",password=PW)[0],303)
+        self.assertEqual(self.post("/hall/training/lock",challenge=cid,**TacticPlan().as_dict())[0],303)
+        status,h,_=self.post("/hall/training/accept",challenge=cid)
+        self.assertEqual(status,303);match=h["Location"]
+        gold=self.store.profile(b)["gold"]
+        self.assertEqual(self.post("/hall/training/accept",challenge=cid)[1]["Location"],match)
+        self.assertEqual(self.store.profile(b)["gold"],gold)
+        kid=self.store.knight_id(b)
+        with self.store.transaction() as conn:
+            # Isolated care fixture; not a gameplay currency-granting endpoint.
+            conn.execute("UPDATE knight_progression SET gold=100 WHERE knight_id=%s",(kid,))
+            injury=conn.execute("""INSERT INTO injuries(knight_id,injury_key,inflicted_at,recovers_at,details)
+                VALUES (%s,'jarred_wrist',now(),now()+interval '48 hours',%s) RETURNING id""",
+                (kid,Jsonb({"stat":"control","severity":"moderate"}))).fetchone()[0]
+        self.assertIn(b"Private Doctor",self.request("GET","/hall/training/infirmary")[2])
+        values={"injury":injury,"provider":"private_doctor","request":str(uuid.uuid4()),"confirm":"yes"}
+        with patch("services.shared_care.secrets.randbelow",side_effect=[99,0]):
+            status,h,_=self.post("/hall/training/treat",**values)
+        self.assertEqual(status,303);receipt=h["Location"]
+        self.assertIn(b"Successful treatment",self.request("GET",receipt)[2])
+        self.assertEqual(self.post("/hall/training/treat",**values)[1]["Location"],receipt)
+        self.assertEqual(self.store.profile(b)["gold"],45)
+        self.assertEqual(self.request("POST","/hall/training/treat",{"seal":self.jar[CSRF],**values},origin="https://evil.test")[0],403)
+        self.store.logout(self.jar[SESSION])
+        self.assertEqual(self.request("GET",receipt)[0],303)
+
 
 class IngressTests(unittest.TestCase):
     def test_default_listener_accepts_ipv4_and_ipv6(self):
@@ -369,7 +477,7 @@ class IngressTests(unittest.TestCase):
                         conn.request("GET","/healthz")
                         response=conn.getresponse()
                         self.assertEqual(response.status,200)
-                        self.assertIn(b"2.9.9e",response.read())
+                        self.assertIn(b"2.9.9f",response.read())
                     finally:conn.close()
         finally:
             server.shutdown();server.server_close();thread.join()

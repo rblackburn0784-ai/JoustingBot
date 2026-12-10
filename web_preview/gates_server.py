@@ -1,5 +1,6 @@
 """Royal Gates HTTPS-origin HTTP adapter behind Railway ingress."""
 import logging
+import json
 import socket
 from http.server import ThreadingHTTPServer
 from threading import BoundedSemaphore
@@ -14,7 +15,7 @@ class GatesHandler(Handler):
         try:
             app=self.server.gates
             if self.path=="/healthz" and not post:
-                self.deliver(Reply(Response(200,"application/json",b'{"status":"ok","version":"2.9.9f","gameplay":true,"knight_management":true,"stable_management":true,"armoury_management":true,"invitation_only":true}')),head);return
+                self.deliver(Reply(Response(200,"application/json",json.dumps({"status":"ok","version":"2.9.9f","gameplay":bool(getattr(app,"enabled",False)),"invitation_only":True}).encode())),head);return
             if self.headers.get("Host")!=app.origin.removeprefix("https://"):
                 self.deliver(Reply(Response(403,"text/plain",b"Unknown host")),head);return
             jar=cookies(self.headers.get("Cookie"))

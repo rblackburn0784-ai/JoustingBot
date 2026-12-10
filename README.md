@@ -1,3 +1,9 @@
+## v2.9.9f — The Training Yard
+
+Playable private web jousting, 12 NPCs and six arenas, cross-interface challenges, private tactical locking, match chronicle, drills and infirmary. Existing schema and combat engine preserved. See [Training Yard](docs/website-v299f.md).
+
+---
+
 ## v2.9.9e — The Royal Armoury
 
 Shared knight and horse equipment, original merchant catalogue, comparison tables, gold purchases and progression locks, and three bound-mount loadout presets. Schema 6 unchanged. See [Royal Armoury](docs/website-v299e.md).
