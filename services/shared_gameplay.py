@@ -68,17 +68,30 @@ class GameplayStore(IdentityStore):
                          (kid,Jsonb({s:k for s,k in STARTER.items() if s not in HORSE_SLOTS})))
             return kid
 
-    def create_horse(self, actor: int, name: str, breed: str, stats: dict) -> int:
+    def create_horse(self, actor: int, name: str, breed: str, stats: dict, *, coat=None, request_id=None) -> int:
         name = validate_text(name, NAME_RE, "Name")
         breed = validate_text(breed, BREED_RE, "Breed")
         validate_horse_stats(stats)
+        if coat is not None and (not isinstance(coat,str) or coat not in COATS):
+            raise GameplayError("Unknown coat")
+        if request_id is not None:
+            from uuid import UUID
+            try:request_id=str(UUID(request_id))
+            except (TypeError,ValueError,AttributeError):raise GameplayError("Invalid stable request") from None
         with self.transaction() as conn:
             kid = self._knight(conn,actor)[0]
             self._idle(conn,kid)
-            # Same free creation and allocation as the legacy stable.
+            # One receipt per submitted web creation form, scoped to this knight.
+            # Discord callers retain the original free creation contract.
+            if request_id is not None:
+                previous=conn.execute("SELECT id FROM horses WHERE knight_id=%s AND details->>'creation_request'=%s",(kid,request_id)).fetchone()
+                if previous:return previous[0]
+            details={"stats":stats,"gear":{s:STARTER[s] for s in HORSE_SLOTS}}
+            if coat is not None:details["visual_coat"]=coat
+            if request_id is not None:details["creation_request"]=request_id
             return conn.execute("""INSERT INTO horses(knight_id,name,breed,details)
                 VALUES (%s,%s,%s,%s) RETURNING id""",
-                (kid,name,breed,Jsonb({"stats":stats,"gear":{s:STARTER[s] for s in HORSE_SLOTS}}))).fetchone()[0]
+                (kid,name,breed,Jsonb(details))).fetchone()[0]
 
     def bind_horse(self, actor: int, horse: int) -> None:
         with self.transaction() as conn:
