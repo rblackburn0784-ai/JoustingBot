@@ -8,7 +8,7 @@ from services.asset_distribution import safe_path
 from services.asset_health import BASE
 from services.arenas import ARENAS
 
-VERSION="2.9.9e"
+VERSION="2.9.9f"
 ROOT=Path(__file__).resolve().parent
 NAV=(("/", "The Lists"),("/knight","Knight"),("/stable","Stables"),
      ("/armoury","Armoury"),("/arenas","Arenas"),("/training","Training"),
@@ -95,7 +95,7 @@ def layout(path,title,body,*,private=False):
 <a class="access" href="{entrance}">{entrance_label} <span aria-hidden="true">›</span></a></div>
 {navigation}</header>
 <main id="main" class="wrap">{body}</main>
-<footer><div><strong>The Grand Lists</strong><span>Honour • Skill • Glory</span></div><p>v{VERSION} · Royal Armoury · Private QA</p><a href="{account_link}">Account access</a></footer>
+<footer><div><strong>The Grand Lists</strong><span>Honour • Skill • Glory</span></div><p>v{VERSION} · Training Yard · Private QA</p><a href="{account_link}">Account access</a></footer>
 </body></html>''').encode("utf-8")
 
 def hero(title,kicker,key,copy):
