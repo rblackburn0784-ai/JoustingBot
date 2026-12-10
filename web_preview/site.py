@@ -79,8 +79,12 @@ def image(key,alt,*,eager=False):
 def active(path,href):
     return ' aria-current="page"' if path==href else ""
 
-def layout(path,title,body):
+def layout(path,title,body,*,private=False):
     nav="".join(f'<a href="{href}"{active(path,href)}>{esc(label)}</a>' for href,label in NAV)
+    navigation="" if private else f'<nav aria-label="Realm navigation">{nav}</nav>'
+    entrance="/hall" if private else "/login"
+    entrance_label="Great Hall" if private else "Enter the Lists"
+    account_link="/account" if private else "/login"
     return (f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>{esc(title)} | The Grand Lists</title>
@@ -88,10 +92,10 @@ def layout(path,title,body):
 <a class="skip" href="#main">Skip to content</a>
 <header class="masthead"><div class="topbar">
 <a class="brand" href="/"><span class="crest" aria-hidden="true">♜</span><span><small>BY HONOUR AND LANCE</small><strong>The Grand Lists</strong></span></a>
-<a class="access" href="/login">Enter the Lists <span aria-hidden="true">›</span></a></div>
-<nav aria-label="Realm navigation">{nav}</nav></header>
+<a class="access" href="{entrance}">{entrance_label} <span aria-hidden="true">›</span></a></div>
+{navigation}</header>
 <main id="main" class="wrap">{body}</main>
-<footer><div><strong>The Grand Lists</strong><span>Honour • Skill • Glory</span></div><p>v{VERSION} · The Knight's Quarters · Private QA</p><a href="/login">Account access</a></footer>
+<footer><div><strong>The Grand Lists</strong><span>Honour • Skill • Glory</span></div><p>v{VERSION} · The Knight's Quarters · Private QA</p><a href="{account_link}">Account access</a></footer>
 </body></html>''').encode("utf-8")
 
 def hero(title,kicker,key,copy):

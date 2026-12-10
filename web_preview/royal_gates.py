@@ -77,8 +77,8 @@ class Gates:
         self.throttle=Throttle()
         self.play_throttle=Throttle()
 
-    def page(self,path,title,body,status=200,headers=()):
-        return Reply(Response(status,"text/html; charset=utf-8",layout(path,title,body)),headers)
+    def page(self,path,title,body,status=200,headers=(),*,private=False):
+        return Reply(Response(status,"text/html; charset=utf-8",layout(path,title,body,private=private)),headers)
 
     def redirect(self,path,headers=()):
         return Reply(Response(303,"text/plain; charset=utf-8",b"Continue"),(("Location",path),)+headers)
@@ -125,6 +125,7 @@ class Gates:
                 return self.page(path,"Gates closed",panel("The gates are closed","Private website QA is not yet enabled.",'<a href="/">Return to the realm</a>'),503)
             return Reply(self.preview.get(path))
         if path=="/logout":return self.redirect("/hall")
+        if path=="/login" and self.store.session_account(jar.get(SESSION,"")):return self.redirect("/hall")
         if path in ("/link-web","/link-discord"):
             account=self.store.session_account(jar.get(SESSION,""))
             if path=="/link-web" and account:return self.redirect("/account")
@@ -151,7 +152,7 @@ class Gates:
         else:
             label=path.rsplit("/",1)[1].title()
             body=f'<h2>{esc(label)}</h2><p>This chamber is being prepared. This chamber’s gameplay opens in a later release.</p><a href="/hall">Return to the hall</a>'
-        return self.page(path,"Player Hall",bar+panel("The Great Hall","Your private knightly registry.",body),headers=headers)
+        return self.page(path,"Player Hall",bar+panel("The Great Hall","Your private knightly registry.",body),headers=headers,private=True)
 
     def knight_page(self,jar,notice="",status=200):
         seal,headers=self.seal(jar)
@@ -159,7 +160,7 @@ class Gates:
             summary=self.store.knight_status(actor)
             profile=self.store.profile(actor) if summary else None
             career=self.store.knight_career(actor) if summary else None
-        return self.page(quarters.PATH,"Knight's Quarters",quarters.statusbar(summary,seal)+quarters.render(profile,career,seal,notice),status,headers)
+        return self.page(quarters.PATH,"Knight's Quarters",quarters.statusbar(summary,seal)+quarters.render(profile,career,seal,notice),status,headers,private=True)
 
     def post(self,path,jar,origin,content_type,raw):
         if not self.enabled or path not in AUTH_PATHS|quarters.ACTIONS.keys():
