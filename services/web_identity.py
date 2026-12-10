@@ -1,5 +1,7 @@
 """Web identity using existing schema 6; compatible with the pinned Discord gateway."""
 import secrets
+from contextlib import contextmanager
+from contextvars import ContextVar
 from services.royal_admin import RoyalStore
 from services.identity import Account,FIELDS,IdentityError
 from services.account_security import canonical_player_id,hash_password,verify_password,new_token,token_digest
@@ -7,7 +9,58 @@ from services.account_security import canonical_player_id,hash_password,verify_p
 # Valid dummy hash provides comparable work for absent/suspended identities.
 DUMMY_HASH=hash_password(secrets.token_urlsafe(32))
 
+_web_session=ContextVar("web_actor_session",default=None)
+
 class WebIdentity(RoyalStore):
+    @contextmanager
+    def web_actor(self,session):
+        account=self.session_account(session)
+        if not account:raise IdentityError("Session unavailable")
+        mark=_web_session.set((account.id,token_digest(session,"session")))
+        try:yield account.id
+        finally:_web_session.reset(mark)
+
+    def _account(self,conn,account_id,*,admin=False):
+        account=super()._account(conn,account_id,admin=admin)
+        scoped=_web_session.get()
+        if scoped is not None:
+            if scoped[0]!=account.id or not conn.execute("""SELECT 1 FROM sessions
+                WHERE digest=%s AND account_id=%s AND revoked_at IS NULL
+                AND expires_at>clock_timestamp()""",(scoped[1],account.id)).fetchone():
+                raise IdentityError("Session unavailable")
+        return account
+
+    def knight_status(self,actor):
+        with self.transaction() as conn:
+            self._account(conn,actor)
+            row=conn.execute("""SELECT k.name,p.gold,p.xp,
+                (SELECT count(*) FROM injuries i WHERE i.knight_id=k.id AND i.recovers_at>clock_timestamp())
+                FROM knights k JOIN knight_progression p ON p.knight_id=k.id
+                WHERE k.account_id=%s""",(actor,)).fetchone()
+            return dict(zip(("name","gold","xp","injuries"),row)) if row else None
+
+    def knight_career(self,actor):
+        from services.competition import aggregate
+        from services.progression import prestige,reputation
+        from services.evolution import RESPEC_COOLDOWN_DAYS
+        from datetime import timedelta
+        with self.transaction() as conn:
+            kid,realm,_,_=self._knight(conn,actor)
+            history=self._history(conn,kid,realm)
+            records,_=aggregate(realm,history)
+            points,tier=prestige(realm,kid,history)
+            last=conn.execute("SELECT last_respec_at FROM knights WHERE id=%s",(kid,)).fetchone()[0]
+            now=self._now(conn)
+            available=last+timedelta(days=RESPEC_COOLDOWN_DAYS) if last else now
+            busy=bool(conn.execute("""SELECT 1 FROM challenges WHERE (challenger_id=%s OR opponent_id=%s)
+              AND (status='accepted' OR (status='pending' AND expires_at>clock_timestamp())) LIMIT 1""",(kid,kid)).fetchone())
+            event=bool(conn.execute("""SELECT 1 FROM tournament_entries e JOIN tournaments t ON t.id=e.tournament_id
+                WHERE e.knight_id=%s AND t.status IN ('registration','active')""",(kid,)).fetchone())
+            return {"record":records.get(kid,{}),"prestige":points,"tier":tier,
+                "reputation":reputation(realm,kid,history),"respec_at":available.isoformat(),
+                "respec_ready":available<=now and not busy and not event,
+                "busy":busy,"tournament":event}
+
     def login(self,player_id,password):
         login=canonical_player_id(player_id)
         with self.transaction() as conn:
@@ -38,7 +91,11 @@ class WebIdentity(RoyalStore):
         try:digest=token_digest(token,"session")
         except ValueError:return
         with self.transaction() as conn:
-            conn.execute("UPDATE sessions SET revoked_at=clock_timestamp() WHERE digest=%s AND revoked_at IS NULL",(digest,))
+            row=conn.execute("SELECT account_id FROM sessions WHERE digest=%s",(digest,)).fetchone()
+            if row:
+                # Same account-first order as gameplay and password resets.
+                conn.execute("SELECT id FROM accounts WHERE id=%s FOR UPDATE",(row[0],))
+                conn.execute("UPDATE sessions SET revoked_at=clock_timestamp() WHERE digest=%s AND revoked_at IS NULL",(digest,))
 
     def anonymous_recovery(self,player_id):
         try:login=canonical_player_id(player_id)

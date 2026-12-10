@@ -14,6 +14,7 @@ import secrets
 
 from web_preview.site import Preview,Response,layout,esc,hero
 from services.identity import IdentityError
+from web_preview import knight_quarters as quarters
 from services.account_security import new_token,canonical_player_id
 
 SESSION="__Host-lists_session"
@@ -74,6 +75,7 @@ class Gates:
     def __init__(self,preview,store,origin,*,enabled=False):
         self.preview=preview;self.store=store;self.origin=origin_check(origin);self.enabled=enabled
         self.throttle=Throttle()
+        self.play_throttle=Throttle()
 
     def page(self,path,title,body,status=200,headers=()):
         return Reply(Response(status,"text/html; charset=utf-8",layout(path,title,body)),headers)
@@ -132,6 +134,11 @@ class Gates:
         account=self.store.session_account(jar.get(SESSION,""))
         if not account:return self.redirect("/login")
         seal,headers=self.seal(jar)
+        with self.store.web_actor(jar.get(SESSION,"")) as actor:
+            status=self.store.knight_status(actor)
+        bar=quarters.statusbar(status,seal)
+        if path==quarters.PATH:
+            return self.knight_page(jar)
         name=esc(account.player_id or "Rider")
         menu="".join(f'<a class="iron-link" href="/hall/{key}">{label}</a>' for key,label in (("knight","My Knight"),("stable","Royal Stables"),("armoury","Armoury"),("training","Training Yard"),("tournaments","Tournament Hall"),("honours","Hall of Honours")))
         logout=f'<form method="post" action="/logout">{seal_field(seal)}<button class="royal-button">Leave the Lists</button></form>'
@@ -140,22 +147,30 @@ class Gates:
             link='<p>Discord: Linked. Both entrances lead to the same account.</p>' if summary["account"].discord_id else '<p>Discord: Not linked. Entirely optional.</p><a class="iron-link" href="/link-discord">Bind Discord identity</a>'
             body=f'<h2>Account Ledger</h2><p>Player ID: <strong>{name}</strong></p><p>Knight: {esc(summary["knight"] or "Not yet created")}</p>{link}<p>Account role: {esc(account.role)}</p><a href="/hall">Return to the hall</a>'
         elif path=="/hall":
-            body=f'<h2>Welcome, {name}</h2><p>Your place in the registry is secured. Your playable knight dashboard will arrive in the next stages.</p><div class="hall-grid">{menu}</div><a href="/account">Account Ledger</a>'
+            body=f'<h2>Welcome, {name}</h2><p>Your place in the registry is secured. Enter your Knight’s Quarters to create or manage your knight.</p><div class="hall-grid">{menu}</div><a href="/account">Account Ledger</a>'
         else:
             label=path.rsplit("/",1)[1].title()
-            body=f'<h2>{esc(label)}</h2><p>This chamber is being prepared. No web gameplay actions are enabled yet.</p><a href="/hall">Return to the hall</a>'
-        return self.page(path,"Player Hall",panel("The Great Hall","Your private knightly registry.",body+logout),headers=headers)
+            body=f'<h2>{esc(label)}</h2><p>This chamber is being prepared. This chamber’s gameplay opens in a later release.</p><a href="/hall">Return to the hall</a>'
+        return self.page(path,"Player Hall",bar+panel("The Great Hall","Your private knightly registry.",body),headers=headers)
+
+    def knight_page(self,jar,notice="",status=200):
+        seal,headers=self.seal(jar)
+        with self.store.web_actor(jar.get(SESSION,"")) as actor:
+            summary=self.store.knight_status(actor)
+            profile=self.store.profile(actor) if summary else None
+            career=self.store.knight_career(actor) if summary else None
+        return self.page(quarters.PATH,"Knight's Quarters",quarters.statusbar(summary,seal)+quarters.render(profile,career,seal,notice),status,headers)
 
     def post(self,path,jar,origin,content_type,raw):
-        if not self.enabled or path not in AUTH_PATHS:
+        if not self.enabled or path not in AUTH_PATHS|quarters.ACTIONS.keys():
             return Reply(Response(405,"text/plain; charset=utf-8",b"Action unavailable"))
         if origin!=self.origin or content_type!="application/x-www-form-urlencoded" or len(raw)>4096:
             return Reply(Response(403,"text/plain; charset=utf-8",b"Request refused"))
         try:
-            values=parse_qs(raw.decode("utf-8",errors="strict"),strict_parsing=True,keep_blank_values=True,max_num_fields=5)
+            values=parse_qs(raw.decode("utf-8",errors="strict"),strict_parsing=True,keep_blank_values=True,max_num_fields=8)
             if any(len(v)!=1 for v in values.values()):raise ValueError()
             v={k:items[0] for k,items in values.items()}
-            expected={"/login":{"seal","player_id","password"},"/register":{"seal","token","player_id","password","confirm"},
+            expected=quarters.ACTIONS.get(path) or {"/login":{"seal","player_id","password"},"/register":{"seal","token","player_id","password","confirm"},
                 "/recover":{"seal","player_id"},"/reset":{"seal","token","password","confirm"},"/logout":{"seal"},"/link-web":{"seal","token","player_id","password","confirm"},"/link-discord":{"seal","password"}}[path]
             if set(v)!=expected:raise ValueError()
         except (UnicodeError,ValueError):
@@ -163,6 +178,17 @@ class Gates:
         seal=jar.get(CSRF,"")
         if not TOKEN.fullmatch(seal) or not TOKEN.fullmatch(v["seal"]) or not compare_digest(seal,v["seal"]):
             return Reply(Response(403,"text/plain; charset=utf-8",b"Invalid registry seal"))
+        if path in quarters.ACTIONS:
+            account=self.store.session_account(jar.get(SESSION,""))
+            if not account:return self.redirect("/login")
+            if not self.play_throttle.allow(str(account.id)):
+                return self.knight_page(jar,"Too many requests. Try again in five minutes.",429)
+            try:
+                with self.store.web_actor(jar.get(SESSION,"")) as actor:
+                    quarters.execute(self.store,actor,path,v)
+            except IdentityError:return self.redirect("/login")
+            except ValueError as exc:return self.knight_page(jar,str(exc),400)
+            return self.redirect(quarters.PATH)
         if path=="/logout":
             self.store.logout(jar.get(SESSION,""))
             return self.redirect("/login",(("Set-Cookie",cookie(SESSION,"",0)),("Set-Cookie",cookie(CSRF,"",0))))

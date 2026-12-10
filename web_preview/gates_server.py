@@ -14,7 +14,7 @@ class GatesHandler(Handler):
         try:
             app=self.server.gates
             if self.path=="/healthz" and not post:
-                self.deliver(Reply(Response(200,"application/json",b'{"status":"ok","version":"2.9.9b1","gameplay":false,"invitation_only":true}')),head);return
+                self.deliver(Reply(Response(200,"application/json",b'{"status":"ok","version":"2.9.9c","gameplay":false,"knight_management":true,"invitation_only":true}')),head);return
             if self.headers.get("Host")!=app.origin.removeprefix("https://"):
                 self.deliver(Reply(Response(403,"text/plain",b"Unknown host")),head);return
             jar=cookies(self.headers.get("Cookie"))
@@ -25,9 +25,9 @@ class GatesHandler(Handler):
                 if not raw.isascii() or not raw.isdigit() or len(raw)>4 or int(raw)>4096:
                     self.deliver(Reply(Response(413,"text/plain",b"Request too large")));return
                 reply=app.post(self.path,jar,self.headers.get("Origin"),self.headers.get("Content-Type"),self.rfile.read(int(raw)))
-            elif self.path=="/static/seal.js":
+            elif self.path in ("/static/seal.js","/static/knight.js"):
                 from web_preview.site import ROOT
-                reply=Reply(Response(200,"text/javascript; charset=utf-8",(ROOT/"seal.js").read_bytes(),"public, max-age=3600"))
+                reply=Reply(Response(200,"text/javascript; charset=utf-8",(ROOT/self.path.rsplit("/",1)[1]).read_bytes(),"public, max-age=3600"))
             else:reply=app.get(self.path,jar)
             self.deliver(reply,head)
         except Exception as exc:
@@ -91,5 +91,6 @@ def run(env,port):
     initialize(dsn);prepare_artwork(env)
     gates=Gates(Preview(strict=env.get("JOUST_REQUIRE_FULL_ART")=="true"),WebIdentity(dsn),origin,
         enabled=env.get("JOUST_WEB_ACCOUNTS_ENABLED")=="true")
-    logging.info("Royal Gates 2.9.9b ready; private invitation access=%s; gameplay locked",gates.enabled)
-    with make_server(port,gates) as server:server.serve_forever()
+    with make_server(port,gates) as server:
+        logging.info("Knight's Quarters 2.9.9c listening on port %s; accounts=%s; combat locked",server.server_port,gates.enabled)
+        server.serve_forever()
