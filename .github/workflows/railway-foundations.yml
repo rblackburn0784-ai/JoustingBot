@@ -90,6 +90,8 @@ jobs:
         env:
           JOUST_TEST_DATABASE_URL: postgresql://joust_test:disposable_ci_only@127.0.0.1:5432/joust_test
         run: python -m unittest discover -s tests -p 'test_v298g6b_disposable.py' -v
+      - name: Test locked website routes, HTTP methods and artwork
+        run: python -m unittest discover -s tests -p 'test_v299_web_preview.py' -v
       - name: Run regression suite
         run: python -m unittest discover -s tests -v
       - name: Build and check container

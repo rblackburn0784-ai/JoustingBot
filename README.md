@@ -1,3 +1,12 @@
+## v2.9.9 — The Grand Lists website foundations
+
+Responsive, illustrated, read-only website preview with original R2 artwork,
+curated WebP backgrounds, realm navigation and locked account routes.
+Separate website-preview role; no gameplay writes or schema change.
+See [website foundations](docs/website-v299.md).
+
+---
+
 ## v2.9.8g6a — Private Discord Activation & Live Testing
 
 Fail-closed activation preflight, backup/legacy-stop operator gates, real

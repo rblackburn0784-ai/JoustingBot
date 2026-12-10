@@ -31,4 +31,21 @@ jobs:
           logging.basicConfig(level=logging.INFO)
           prepare_artwork(os.environ)
           print("Real artwork acceptance:",render_smoke())
+          from web_preview.site import Preview,ART
+          preview=Preview(strict=True)
+          assert all(preview.get("/art/"+key+".webp").status==200 for key in ART)
+          print("Website curated illustrations:",len(ART))
           PY
+      - name: Install browser acceptance tools
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Desktop and mobile website acceptance
+        run: python -m tools.website_browser_acceptance
+      - name: Retain website screenshots
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: grand-lists-website-acceptance
+          path: website-acceptance/
+          if-no-files-found: ignore

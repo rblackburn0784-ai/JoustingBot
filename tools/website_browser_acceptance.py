@@ -1,0 +1,39 @@
+"""Run against hydrated original artwork in disposable browser CI."""
+from pathlib import Path
+from threading import Thread
+from playwright.sync_api import sync_playwright
+from web_preview.site import Preview,NAV
+from web_preview.server import make_server
+
+def main():
+    output=Path("website-acceptance");output.mkdir(exist_ok=True)
+    server=make_server(0,Preview(strict=True),host="127.0.0.1")
+    thread=Thread(target=server.serve_forever,daemon=True);thread.start()
+    base=f"http://127.0.0.1:{server.server_port}"
+    try:
+        with sync_playwright() as p:
+            browser=p.chromium.launch()
+            for label,width,height in (("desktop",1440,1000),("mobile",390,844)):
+                page=browser.new_page(viewport={"width":width,"height":height},reduced_motion="reduce")
+                for path,_ in NAV:
+                    errors=[]
+                    def on_failure(response):
+                        if response.status>=400 and response.request.resource_type in ("image","stylesheet"):
+                            errors.append(response.status)
+                    page.on("response",on_failure)
+                    assert page.goto(base+path).status==200
+                    page.locator("img").evaluate_all("(images) => images.forEach(i => i.loading = 'eager')")
+                    page.wait_for_function("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)")
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,path,"horizontal overflow")
+                    assert not errors
+                    page.remove_listener("response",on_failure)
+                    if path in ("/","/stable","/arenas"):
+                        page.screenshot(path=str(output/(label+"-"+(path.strip("/") or "home")+".png")),full_page=True)
+                assert page.goto(base+"/login").status==503
+                assert page.locator("form").count()==0
+                page.close()
+            browser.close()
+        print("Desktop and mobile website browser acceptance passed")
+    finally:
+        server.shutdown();server.server_close();thread.join()
+if __name__=="__main__":main()
