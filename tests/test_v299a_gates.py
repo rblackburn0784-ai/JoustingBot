@@ -281,6 +281,77 @@ class GatesTests(unittest.TestCase):
         self.store.logout(token)
         self.assertEqual(self.post("/hall/stable/create",name="Revoked",breed="Courser",coat="default",request=str(uuid4()),**dict(zip(HORSE_STATS,(5,5,5,5,4))))[0],303)
 
+    def test_armoury_equipment_and_presets(self):
+        from services.character_rules import STATS,HORSE_STATS
+        from services.shared_gameplay import GameplayError
+        from services.tactics import TacticPlan
+        ks=dict(zip(STATS,(4,4,3,3,3,3)));hs=dict(zip(HORSE_STATS,(5,5,5,5,4)))
+        acct=self.store.redeem_invite(self.store.issue_invite(self.admin,"Armoury fixture"),"armoury_fixture",PW)
+        self.store.create_knight(acct.id,"Armoury Rider",ks)
+        hid=self.store.create_horse(acct.id,"Storm","Courser",hs)
+        self.store.bind_horse(acct.id,hid)
+        self.store.create_knight(self.admin,"Other Rider",ks)
+        other=self.store.create_horse(self.admin,"Private Mount","Courser",hs)
+        self.request("GET","/login")
+        self.assertEqual(self.request("GET","/hall/armoury/shop")[0],303)
+        self.assertEqual(self.post("/login",player_id="armoury_fixture",password=PW)[0],303)
+        self.assertIn(b"Heavy War Lance",self.request("GET","/hall/armoury/slot/lance")[2])
+        self.assertIn(b"Alignment",self.request("GET","/hall/armoury/slot/lance")[2])
+        self.assertEqual(self.request("GET","/hall/armoury/horse/"+str(other))[0],404)
+        self.assertEqual(self.post("/hall/armoury/equip",slot="lance",item="lance_heavy",horse="none")[0],303)
+        self.assertEqual(self.post("/hall/armoury/equip",slot="barding",item="barding_leather",horse=hid)[0],303)
+        self.assertEqual(self.post("/hall/armoury/preset",name="balanced",action="save",confirm="yes")[0],303)
+        self.store.equip(acct.id,"lance","lance_ash")
+        self.store.set_tactics(acct.id,TacticPlan(style="aggressive"))
+        self.assertEqual(self.post("/hall/armoury/preset",name="balanced",action="apply",confirm="yes")[0],303)
+        p=self.store.profile(acct.id)
+        self.assertEqual(p["equipment"]["lance"],"lance_heavy")
+        self.assertEqual(p["horses"][0]["details"]["gear"]["barding"],"barding_leather")
+        self.assertEqual(p["tactics"],TacticPlan().as_dict())
+        self.assertEqual(self.post("/hall/armoury/equip",slot="barding",item="barding_steel",horse=other)[0],400)
+        self.assertEqual(self.post("/hall/armoury/equip",slot="shield",item="lance_ash",horse="none")[0],400)
+        self.assertEqual(self.post("/hall/armoury/equip",slot="helm",item="helm_watchful",horse="none")[0],400)
+        second=self.store.create_horse(acct.id,"Second","Courser",hs)
+        self.store.bind_horse(acct.id,second)
+        self.assertEqual(self.post("/hall/armoury/preset",name="balanced",action="apply",confirm="yes")[0],400)
+        self.assertEqual(self.store.profile(self.admin)["horses"][0]["details"]["gear"]["barding"],"barding_none")
+
+    def test_armoury_purchase_earned_unlock_and_replay(self):
+        from services.character_rules import STATS,HORSE_STATS
+        from services.tactics import TacticPlan
+        ks=dict(zip(STATS,(4,4,3,3,3,3)));hs=dict(zip(HORSE_STATS,(5,5,5,5,4)))
+        acct=self.store.redeem_invite(self.store.issue_invite(self.admin,"Merchant fixture"),"merchant_fixture",PW)
+        for actor,name in ((acct.id,"Merchant Rider"),(self.admin,"Opponent")):
+            self.store.create_knight(actor,name,ks)
+            self.store.bind_horse(actor,self.store.create_horse(actor,"Mount","Courser",hs))
+        self.request("GET","/login")
+        self.assertEqual(self.post("/login",player_id="merchant_fixture",password=PW)[0],303)
+        self.assertEqual(self.post("/hall/armoury/buy",item="helm_watchful",confirm="yes")[0],400)
+        for _ in range(6):
+            cid=self.store.create_challenge(acct.id,self.admin,"royal_lists")
+            self.store.lock_tactics(acct.id,cid,TacticPlan())
+            self.store.lock_tactics(self.admin,cid,TacticPlan())
+            self.store.accept(self.admin,cid)
+            with self.store.transaction() as conn:
+                conn.execute("UPDATE cooldowns SET available_at=now()-interval '1 second'")
+        gold=self.store.profile(acct.id)["gold"]
+        self.assertGreaterEqual(gold,70)
+        self.assertIn(b"Ready to purchase",self.request("GET","/hall/armoury/purchase/helm_watchful")[2])
+        self.assertEqual(self.post("/hall/armoury/buy",item="helm_watchful",confirm="no")[0],400)
+        self.assertEqual(self.post("/hall/armoury/buy",item="helm_watchful",confirm="yes",price=0)[0],400)
+        self.assertEqual(self.post("/hall/armoury/buy",item="helm_watchful",confirm="yes")[0],303)
+        self.assertEqual(self.post("/hall/armoury/buy",item="helm_watchful",confirm="yes")[0],400)
+        p=self.store.profile(acct.id)
+        self.assertEqual(p["gold"],gold-70)
+        self.assertIn("helm_watchful",p["unlocks"])
+        self.assertEqual(p["equipment"]["helm"],"helm_plain")
+        self.assertEqual(self.post("/hall/armoury/equip",slot="helm",item="helm_watchful",horse="none")[0],303)
+        self.assertEqual(self.store.profile(acct.id)["equipment"]["helm"],"helm_watchful")
+        self.assertEqual(self.request("POST","/hall/armoury/buy",{"seal":self.jar[CSRF],"item":"helm_watchful","confirm":"yes"},origin="https://evil.test")[0],403)
+        self.store.logout(self.jar[SESSION])
+        self.assertEqual(self.post("/hall/armoury/equip",slot="helm",item="helm_plain",horse="none")[0],303)
+        self.assertEqual(self.store.profile(acct.id)["equipment"]["helm"],"helm_watchful")
+
 
 class IngressTests(unittest.TestCase):
     def test_default_listener_accepts_ipv4_and_ipv6(self):
@@ -298,7 +369,7 @@ class IngressTests(unittest.TestCase):
                         conn.request("GET","/healthz")
                         response=conn.getresponse()
                         self.assertEqual(response.status,200)
-                        self.assertIn(b"2.9.9d",response.read())
+                        self.assertIn(b"2.9.9e",response.read())
                     finally:conn.close()
         finally:
             server.shutdown();server.server_close();thread.join()

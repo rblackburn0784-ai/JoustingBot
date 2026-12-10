@@ -1,3 +1,9 @@
+## v2.9.9e — The Royal Armoury
+
+Shared knight and horse equipment, original merchant catalogue, comparison tables, gold purchases and progression locks, and three bound-mount loadout presets. Schema 6 unchanged. See [Royal Armoury](docs/website-v299e.md).
+
+---
+
 ## v2.9.9d — Royal Stables
 
 Illustrated shared mount management, 24-point creation, five coats, active mount binding, daily grooming and bond, gear inspection and horse career records. See [Royal Stables](docs/website-v299d.md).

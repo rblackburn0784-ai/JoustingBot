@@ -8,6 +8,7 @@ from services.tactics import TacticPlan
 from services.economy_rules import STARTER
 from web_preview.server import make_server
 from web_preview import royal_stables as stable
+from web_preview import royal_armoury as armoury
 
 def main():
     output=Path("website-acceptance");output.mkdir(exist_ok=True)
@@ -31,6 +32,12 @@ def main():
         preview.routes[path]=Response(200,"text/html; charset=utf-8",layout(path,"Stable acceptance",
             statusbar({"name":profile["name"],"gold":125,"xp":27,"injuries":0},seal)+body,private=True))
     preview.routes["/static/stable.js"]=Response(200,"text/javascript; charset=utf-8",(ROOT/"stable.js").read_bytes())
+    gear_profile={**stable_profile,"unlocks":["helm_watchful"]}
+    for path,real in (("/visual/armoury",armoury.PATH),("/visual/merchant",armoury.SHOP),("/visual/lances",armoury.PATH+"/slot/lance"),("/visual/tack",armoury.hpath(1,"barding")),("/visual/purchase",armoury.PATH+"/purchase/bridle_training"),("/visual/presets",armoury.PRESET)):
+        body,status=armoury.render(gear_profile,{"busy":False,"progress":{"jousts":8}}, {},seal,real)
+        assert status==200
+        preview.routes[path]=Response(200,"text/html; charset=utf-8",layout(path,"Armoury acceptance",
+            statusbar({"name":profile["name"],"gold":125,"xp":27,"injuries":0},seal)+body,private=True))
     server=make_server(0,preview,host="127.0.0.1")
     thread=Thread(target=server.serve_forever,daemon=True);thread.start()
     base=f"http://127.0.0.1:{server.server_port}"
@@ -63,7 +70,7 @@ def main():
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,path)
                     assert page.locator("[data-allocation]").count()==1
                     page.screenshot(path=str(output/(label+"-"+path.rsplit("/",1)[1]+".png")),full_page=True)
-                for path in ("/visual/stable","/visual/mount","/visual/new-mount"):
+                for path in ("/visual/stable","/visual/mount","/visual/new-mount","/visual/armoury","/visual/merchant","/visual/lances","/visual/tack","/visual/purchase","/visual/presets"):
                     assert page.goto(base+path).status==200
                     page.locator("img").evaluate_all("(images) => images.forEach(i => i.loading = 'eager')")
                     page.wait_for_function("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)")

@@ -68,3 +68,17 @@ nav a[aria-current=page]{background:linear-gradient(#773429,#4c211c);border-bott
 .stable-pages span{color:#d5bd97}.coat-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.65rem;margin:.75rem 0}
 .coat-choice{display:block;min-width:0;border:2px solid #99764e;background:#f3e2bf;cursor:pointer}.coat-choice img{aspect-ratio:16/9;object-fit:cover}.coat-choice span{display:block;padding:.5rem;font-size:.9rem}.coat-choice:has(input:checked){outline:3px solid #80392a;outline-offset:2px}.coat-choice input{accent-color:#80392a}.bond-meter{width:100%;height:28px;accent-color:#80392a}.knight-panel select{max-width:100%;background:#fff4d9;color:#382517;min-height:44px;border:1px solid #916b41;padding:.5rem}
 @media(max-width:760px){.stable-grid{grid-template-columns:1fr}.coat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stable-pages{gap:.5rem}}
+
+/* The Royal Armoury — engraved equipment plaques and merchant ledgers. */
+.armoury-wallet{margin-left:auto;border:3px double #a27b44;padding:.6rem 1rem;background:#35261a;color:#f3d49a;font-weight:bold}
+.gear-slots,.gear-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.gear-slots>a{display:flex;flex-direction:column;gap:.35rem;padding:1rem;color:#f3dfb3;text-decoration:none;overflow-wrap:anywhere}
+.gear-slots small,.gear-slots span{color:#d0b580;font-size:.85rem}.gear-slots strong{font-size:1.25rem}
+.gear-item{min-width:0;padding:1.25rem;border:3px double #9b7747;display:flex;flex-direction:column}
+.gear-item h3{color:#5d251d}.gear-item .iron-link{color:#f3dfb3;text-decoration:none;padding:.7rem 1rem;display:block;text-align:center;margin-top:auto}
+.gear-item form{margin-top:auto}.gear-item button:disabled{opacity:.5;cursor:not-allowed}
+.gear-requirement{border-top:1px solid #ad8d61;padding-top:.65rem}
+.gear-comparison{border-collapse:collapse;width:100%;font: .88rem/1.35 system-ui,sans-serif;margin:.5rem 0 1rem;table-layout:auto;color:#3b2717}
+.gear-comparison th,.gear-comparison td{border-bottom:1px solid #b69b75;padding:.45rem .25rem;text-align:right;overflow-wrap:anywhere}
+.gear-comparison th:first-child{text-align:left}.gear-comparison thead th{font-size:.75rem;color:#6b3927}.gear-comparison td{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:760px){.gear-grid,.gear-slots{grid-template-columns:1fr}.armoury-wallet{margin-left:0}.gear-item{padding:.9rem}.gear-comparison{font-size:.8rem}}
