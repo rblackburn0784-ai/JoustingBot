@@ -73,6 +73,11 @@ def main():
         from services.hosted_discord import run_gateway
         run_gateway()
         return
+    if os.environ.get("JOUST_ROLE") == "website-preview":
+        from web_preview.server import run
+        settings=Settings.from_env({**os.environ,"JOUST_ROLE":"foundation"})
+        run(os.environ,settings.port)
+        return
     settings = Settings.from_env(os.environ)
     dsn = os.environ.get("DATABASE_URL")
     if settings.environment == "production" and not dsn:
