@@ -16,6 +16,7 @@ from web_preview.site import Preview,Response,layout,esc,hero
 from services.identity import IdentityError
 from web_preview import knight_quarters as quarters
 from web_preview import royal_stables as stables
+from web_preview import royal_armoury as armoury
 from services.account_security import new_token,canonical_player_id
 
 SESSION="__Host-lists_session"
@@ -121,7 +122,7 @@ class Gates:
         return self.page(path,title,panel(title,copy,body),status,headers)
 
     def get(self,path,jar):
-        protected=path in PROTECTED or stables.protected(path)
+        protected=path in PROTECTED or stables.protected(path) or armoury.protected(path)
         if not self.enabled or not (path in AUTH_PATHS or protected):
             if (path in AUTH_PATHS or protected) and not self.enabled:
                 return self.page(path,"Gates closed",panel("The gates are closed","Private website QA is not yet enabled.",'<a href="/">Return to the realm</a>'),503)
@@ -143,6 +144,7 @@ class Gates:
         if path==quarters.PATH:
             return self.knight_page(jar)
         if stables.protected(path):return self.stable_page(jar,path)
+        if armoury.protected(path):return self.armoury_page(jar,path)
         name=esc(account.player_id or "Rider")
         menu="".join(f'<a class="iron-link" href="/hall/{key}">{label}</a>' for key,label in (("knight","My Knight"),("stable","Royal Stables"),("armoury","Armoury"),("training","Training Yard"),("tournaments","Tournament Hall"),("honours","Hall of Honours")))
         logout=f'<form method="post" action="/logout">{seal_field(seal)}<button class="royal-button">Leave the Lists</button></form>'
@@ -174,8 +176,18 @@ class Gates:
         body,code=stables.render(profile,career,seal,path,notice)
         return self.page(path,"Royal Stables",quarters.statusbar(summary,seal)+body,status if status!=200 else code,headers,private=True)
 
+    def armoury_page(self,jar,path=armoury.PATH,notice="",status=200):
+        seal,headers=self.seal(jar)
+        with self.store.web_actor(jar.get(SESSION,"")) as actor:
+            summary=self.store.knight_status(actor)
+            profile=self.store.profile(actor) if summary else None
+            state=self.store.armoury_progress(actor) if summary else None
+            presets=self.store.presets(actor) if summary else {}
+        body,code=armoury.render(profile,state,presets,seal,path,notice)
+        return self.page(path,"Royal Armoury",quarters.statusbar(summary,seal)+body,status if status!=200 else code,headers,private=True)
+
     def post(self,path,jar,origin,content_type,raw):
-        if not self.enabled or path not in AUTH_PATHS|quarters.ACTIONS.keys()|stables.ACTIONS.keys():
+        if not self.enabled or path not in AUTH_PATHS|quarters.ACTIONS.keys()|stables.ACTIONS.keys()|armoury.ACTIONS.keys():
             return Reply(Response(405,"text/plain; charset=utf-8",b"Action unavailable"))
         if origin!=self.origin or content_type!="application/x-www-form-urlencoded" or len(raw)>4096:
             return Reply(Response(403,"text/plain; charset=utf-8",b"Request refused"))
@@ -183,7 +195,7 @@ class Gates:
             values=parse_qs(raw.decode("utf-8",errors="strict"),strict_parsing=True,keep_blank_values=True,max_num_fields=10)
             if any(len(v)!=1 for v in values.values()):raise ValueError()
             v={k:items[0] for k,items in values.items()}
-            expected=stables.ACTIONS.get(path) or quarters.ACTIONS.get(path) or {"/login":{"seal","player_id","password"},"/register":{"seal","token","player_id","password","confirm"},
+            expected=armoury.ACTIONS.get(path) or stables.ACTIONS.get(path) or quarters.ACTIONS.get(path) or {"/login":{"seal","player_id","password"},"/register":{"seal","token","player_id","password","confirm"},
                 "/recover":{"seal","player_id"},"/reset":{"seal","token","password","confirm"},"/logout":{"seal"},"/link-web":{"seal","token","player_id","password","confirm"},"/link-discord":{"seal","password"}}[path]
             if set(v)!=expected:raise ValueError()
         except (UnicodeError,ValueError):
@@ -191,6 +203,17 @@ class Gates:
         seal=jar.get(CSRF,"")
         if not TOKEN.fullmatch(seal) or not TOKEN.fullmatch(v["seal"]) or not compare_digest(seal,v["seal"]):
             return Reply(Response(403,"text/plain; charset=utf-8",b"Invalid registry seal"))
+        if path in armoury.ACTIONS:
+            account=self.store.session_account(jar.get(SESSION,""))
+            if not account:return self.redirect("/login")
+            if not self.play_throttle.allow(str(account.id)):
+                return self.armoury_page(jar,notice="Too many requests. Try again in five minutes.",status=429)
+            try:
+                with self.store.web_actor(jar.get(SESSION,"")) as actor:
+                    destination=armoury.execute(self.store,actor,path,v)
+            except IdentityError:return self.redirect("/login")
+            except ValueError as exc:return self.armoury_page(jar,notice=str(exc),status=400)
+            return self.redirect(destination)
         if path in stables.ACTIONS:
             account=self.store.session_account(jar.get(SESSION,""))
             if not account:return self.redirect("/login")

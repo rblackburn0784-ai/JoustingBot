@@ -70,6 +70,14 @@ class WebIdentity(RoyalStore):
               AND (status='accepted' OR (status='pending' AND expires_at>clock_timestamp())) LIMIT 1""",(kid,kid)).fetchone())
             return {"records":{str(hid):horses.get(str(hid),{}) for (hid,) in conn.execute("SELECT id FROM horses WHERE knight_id=%s",(kid,))},"busy":busy}
 
+    def armoury_progress(self,actor):
+        from services.progression import progress
+        with self.transaction() as conn:
+            kid,realm,_,_=self._knight(conn,actor)
+            busy=bool(conn.execute("""SELECT 1 FROM challenges WHERE (challenger_id=%s OR opponent_id=%s)
+                AND (status='accepted' OR (status='pending' AND expires_at>clock_timestamp())) LIMIT 1""",(kid,kid)).fetchone())
+            return {"progress":progress(realm,kid,self._history(conn,kid,realm)),"busy":busy}
+
     def login(self,player_id,password):
         login=canonical_player_id(player_id)
         with self.transaction() as conn:
