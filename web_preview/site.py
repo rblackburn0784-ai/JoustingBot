@@ -8,7 +8,7 @@ from services.asset_distribution import safe_path
 from services.asset_health import BASE
 from services.arenas import ARENAS
 
-VERSION="2.9.9b"
+VERSION="2.9.9b1"
 ROOT=Path(__file__).resolve().parent
 NAV=(("/", "The Lists"),("/knight","Knight"),("/stable","Stables"),
      ("/armoury","Armoury"),("/arenas","Arenas"),("/training","Training"),

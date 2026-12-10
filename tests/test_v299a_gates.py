@@ -161,3 +161,25 @@ class GatesTests(unittest.TestCase):
         with self.assertRaises(IdentityError):self.store.attach_discord(seal,102)
         self.store.set_suspended(self.admin,account.id,True)
         with self.assertRaises(IdentityError):self.store.issue_discord_seal(token,PW)
+
+
+class IngressTests(unittest.TestCase):
+    def test_default_listener_accepts_ipv4_and_ipv6(self):
+        from types import SimpleNamespace
+        import socket
+        self.assertTrue(socket.has_ipv6,"Hosted Linux must support IPv6")
+        server=make_server(0,SimpleNamespace())
+        thread=threading.Thread(target=server.serve_forever,daemon=True)
+        thread.start()
+        try:
+            for host in ("127.0.0.1","::1"):
+                with self.subTest(host=host):
+                    conn=HTTPConnection(host,server.server_port,timeout=5)
+                    try:
+                        conn.request("GET","/healthz")
+                        response=conn.getresponse()
+                        self.assertEqual(response.status,200)
+                        self.assertIn(b"2.9.9b1",response.read())
+                    finally:conn.close()
+        finally:
+            server.shutdown();server.server_close();thread.join()

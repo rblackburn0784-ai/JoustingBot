@@ -1,3 +1,9 @@
+## v2.9.9b1 — Railway ingress correction
+
+Dual-stack HTTP listener for Railway private IPv6 and IPv4; explicit PORT=8080 and HTTP healthcheck in the web service. Startup readiness logged only after binding. No identity, schema or Discord changes.
+
+---
+
 ## v2.9.9b — The United Realm
 
 Bidirectional Discord linking, reauthenticated website-issued heraldic seals,

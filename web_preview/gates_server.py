@@ -1,5 +1,6 @@
 """Royal Gates HTTPS-origin HTTP adapter behind Railway ingress."""
 import logging
+import socket
 from http.server import ThreadingHTTPServer
 from threading import BoundedSemaphore
 from web_preview.server import Handler,CSP
@@ -13,7 +14,7 @@ class GatesHandler(Handler):
         try:
             app=self.server.gates
             if self.path=="/healthz" and not post:
-                self.deliver(Reply(Response(200,"application/json",b'{"status":"ok","version":"2.9.9b","gameplay":false,"invitation_only":true}')),head);return
+                self.deliver(Reply(Response(200,"application/json",b'{"status":"ok","version":"2.9.9b1","gameplay":false,"invitation_only":true}')),head);return
             if self.headers.get("Host")!=app.origin.removeprefix("https://"):
                 self.deliver(Reply(Response(403,"text/plain",b"Unknown host")),head);return
             jar=cookies(self.headers.get("Cookie"))
@@ -64,8 +65,18 @@ class BoundedServer(ThreadingHTTPServer):
         try:super().process_request_thread(request,address)
         finally:self.slots.release()
 
-def make_server(port,gates,host="0.0.0.0"):
-    server=BoundedServer((host,port),GatesHandler);server.gates=gates
+class DualStackServer(BoundedServer):
+    address_family=socket.AF_INET6
+
+    def server_bind(self):
+        # Railway health checks and ingress may connect over private IPv6.
+        # Explicitly accept IPv4-mapped connections on the same socket.
+        self.socket.setsockopt(socket.IPPROTO_IPV6,socket.IPV6_V6ONLY,0)
+        super().server_bind()
+
+def make_server(port,gates,host="::"):
+    cls=DualStackServer if ":" in host else BoundedServer
+    server=cls((host,port),GatesHandler);server.gates=gates
     return server
 
 def run(env,port):
