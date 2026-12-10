@@ -2,12 +2,26 @@
 from pathlib import Path
 from threading import Thread
 from playwright.sync_api import sync_playwright
-from web_preview.site import Preview,NAV
+from web_preview.site import Preview,NAV,Response,layout,ROOT
+from web_preview.knight_quarters import render,statusbar,DEFAULT
+from services.tactics import TacticPlan
+from services.economy_rules import STARTER
 from web_preview.server import make_server
 
 def main():
     output=Path("website-acceptance");output.mkdir(exist_ok=True)
-    server=make_server(0,Preview(strict=True),host="127.0.0.1")
+    preview=Preview(strict=True)
+    # Synthetic visual fixtures only; never add these routes in production.
+    profile={"name":"Sir Acceptance","gold":125,"xp":27,"stats":DEFAULT,
+        "equipment":STARTER,"horse_id":None,"horses":[],"injuries":[],"tactics":TacticPlan().as_dict()}
+    career={"record":{"jousts":5,"wins":3,"losses":2},"prestige":11,"reputation":5,"tier":"Lancer",
+        "respec_ready":True,"respec_at":"2026-12-10T00:00:00+00:00","busy":False,"tournament":False}
+    seal="a"*43
+    for path,p,c in (("/visual/create",None,None),("/visual/knight",profile,career)):
+        preview.routes[path]=Response(200,"text/html; charset=utf-8",layout(path,"Knight acceptance",
+            statusbar({"name":profile["name"],"gold":125,"xp":27,"injuries":0} if p else None,seal)+render(p,c,seal),private=True))
+    preview.routes["/static/knight.js"]=Response(200,"text/javascript; charset=utf-8",(ROOT/"knight.js").read_bytes())
+    server=make_server(0,preview,host="127.0.0.1")
     thread=Thread(target=server.serve_forever,daemon=True);thread.start()
     base=f"http://127.0.0.1:{server.server_port}"
     try:
@@ -31,6 +45,14 @@ def main():
                         page.screenshot(path=str(output/(label+"-"+(path.strip("/") or "home")+".png")),full_page=True)
                 assert page.goto(base+"/login").status==503
                 assert page.locator("form").count()==0
+                # Locked preview CSP intentionally disables script execution.
+                # Inspect the responsive HTML; real actions tested in PG suite.
+                for path in ("/visual/create","/visual/knight"):
+                    assert page.goto(base+path).status==200
+                    page.wait_for_function("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)")
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,path)
+                    assert page.locator("[data-allocation]").count()==1
+                    page.screenshot(path=str(output/(label+"-"+path.rsplit("/",1)[1]+".png")),full_page=True)
                 page.close()
             browser.close()
         print("Desktop and mobile website browser acceptance passed")

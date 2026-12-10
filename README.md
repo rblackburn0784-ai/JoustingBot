@@ -1,3 +1,9 @@
+## v2.9.9c — The Knight's Quarters
+
+Shared knight creation, attributes, career ledger, equipment and injuries, tactics and respec, with medieval authenticated status/navigation. Schema 6 unchanged. See [Knight's Quarters](docs/website-v299c.md).
+
+---
+
 ## v2.9.9b1 — Railway ingress correction
 
 Dual-stack HTTP listener for Railway private IPv6 and IPv4; explicit PORT=8080 and HTTP healthcheck in the web service. Startup readiness logged only after binding. No identity, schema or Discord changes.

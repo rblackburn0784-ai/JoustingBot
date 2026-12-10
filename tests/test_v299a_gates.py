@@ -162,6 +162,58 @@ class GatesTests(unittest.TestCase):
         self.store.set_suspended(self.admin,account.id,True)
         with self.assertRaises(IdentityError):self.store.issue_discord_seal(token,PW)
 
+    def test_knight_web_and_discord_share_one_record(self):
+        from services.character_rules import STATS
+        from services.tactics import TacticPlan
+        account=self.store.redeem_invite(self.store.issue_invite(self.admin,"Knight fixture"),"knight_fixture",PW)
+        self.request("GET","/login")
+        self.assertEqual(self.post("/login",player_id="knight_fixture",password=PW)[0],303)
+        self.assertIn(b"Swear your oath",self.request("GET","/hall/knight")[2])
+        stats=dict(zip(STATS,(4,4,3,3,3,3)))
+        create="/hall/knight/create"
+        self.assertEqual(self.post(create,name="Sir Test",**{**stats,"strength":8})[0],400)
+        self.assertIsNone(self.store.knight_id(account.id))
+        self.assertEqual(self.post(create,name="Sir Test",**stats)[0],303)
+        kid=self.store.knight_id(account.id)
+        self.assertEqual(self.post(create,name="Second knight",**stats)[0],400)
+        self.assertEqual(self.store.knight_id(account.id),kid)
+        body=self.request("GET","/hall/knight")[2]
+        for label in (b"Sir Test",b"Chronicle of deeds",b"Arms &amp; mount",b"Infirmary record",b"Battle doctrine"):
+            self.assertIn(label,body)
+        seal=self.store.issue_discord_seal(self.jar[SESSION],PW)
+        self.store.attach_discord(seal,102)
+        actor=self.store.resolve_discord(102).id
+        self.assertEqual(actor,account.id)
+        self.assertEqual(self.store.profile(actor)["id"],kid)
+        changed={**stats,"strength":3,"agility":4}
+        self.assertEqual(self.post("/hall/knight/respec",**changed)[0],303)
+        self.assertEqual(self.store.profile(actor)["stats"],changed)
+        self.assertEqual(self.post("/hall/knight/respec",**stats)[0],400)
+        plan=TacticPlan(style="cautious",shield_guard="low")
+        self.assertEqual(self.post("/hall/knight/tactics",**plan.as_dict())[0],303)
+        self.assertEqual(self.store.profile(actor)["tactics"],plan.as_dict())
+        self.store.set_tactics(actor,TacticPlan(style="aggressive"))
+        self.assertIn(b'value="aggressive" selected',self.request("GET","/hall/knight")[2])
+        self.assertIn(b"Sir Test",self.request("GET","/hall/stable")[2])
+
+    def test_knight_mutation_session_recheck_and_forgery(self):
+        from services.character_rules import STATS
+        stats=dict(zip(STATS,(4,4,3,3,3,3)))
+        acct=self.store.redeem_invite(self.store.issue_invite(self.admin,"Knight security"),"knight_security",PW)
+        self.request("GET","/login")
+        self.assertEqual(self.post("/hall/knight/create",name="Anonymous",**stats)[0],303)
+        self.assertEqual(self.post("/login",player_id="knight_security",password=PW)[0],303)
+        payload={"seal":self.jar[CSRF],"name":"Forged",**stats}
+        self.assertEqual(self.request("POST","/hall/knight/create",payload,origin="https://other.test")[0],403)
+        self.assertEqual(self.post("/hall/knight/create",name="Forged",actor_id=self.admin,**stats)[0],400)
+        self.assertIsNone(self.store.knight_id(acct.id))
+        token=self.jar[SESSION]
+        with self.store.web_actor(token) as actor:
+            self.store.logout(token)
+            with self.assertRaises(IdentityError):self.store.create_knight(actor,"Revoked",stats)
+        self.assertIsNone(self.store.knight_id(acct.id))
+        self.assertEqual(self.post("/hall/knight/create",name="Revoked",**stats)[0],303)
+
 
 class IngressTests(unittest.TestCase):
     def test_default_listener_accepts_ipv4_and_ipv6(self):
@@ -179,7 +231,7 @@ class IngressTests(unittest.TestCase):
                         conn.request("GET","/healthz")
                         response=conn.getresponse()
                         self.assertEqual(response.status,200)
-                        self.assertIn(b"2.9.9b1",response.read())
+                        self.assertIn(b"2.9.9c",response.read())
                     finally:conn.close()
         finally:
             server.shutdown();server.server_close();thread.join()
