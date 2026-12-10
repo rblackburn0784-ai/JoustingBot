@@ -1,3 +1,11 @@
+## v2.9.9b — The United Realm
+
+Bidirectional Discord linking, reauthenticated website-issued heraldic seals,
+shared account ledger and preservation of existing knight identity. No
+schema change or account merges. See [linking guide](docs/website-v299b.md).
+
+---
+
 ## v2.9.9a — The Royal Gates
 
 Immersive medieval site-wide theme, invitation-only login and registration,

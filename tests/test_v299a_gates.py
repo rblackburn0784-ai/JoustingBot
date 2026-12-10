@@ -111,3 +111,53 @@ class GatesTests(unittest.TestCase):
         self.assertEqual(self.request("GET","/register?token=secret")[0],404)
         self.assertEqual(self.request("GET","/.env")[0],404)
         self.assertEqual(self.request("GET","/healthz")[0],200)
+
+    def test_discord_rider_retains_knight_and_admin(self):
+        actor=self.admin
+        knight=self.store.create_knight(actor,"Royal Rider",dict(strength=4,control=4,endurance=3,agility=3,resolve=3,tactics=3))
+        token=self.store.issue_link(actor)
+        self.request("GET","/link-web")
+        values={"token":token,"player_id":"royal_rider","password":PW,"confirm":PW}
+        self.assertEqual(self.post("/link-web",**values)[0],200)
+        self.assertEqual(self.post("/link-web",**{**values,"player_id":"other_rider"})[0],400)
+        self.assertEqual(self.post("/login",player_id="royal_rider",password=PW)[0],303)
+        session=self.store.session_account(self.jar[SESSION])
+        self.assertEqual(session.id,actor);self.assertEqual(session.role,"admin")
+        self.assertEqual(self.store.knight_id(session.id),knight)
+        self.assertIn(b"Royal Rider",self.request("GET","/account")[2])
+        self.assertEqual(self.request("GET","/link-web")[0],303)
+        self.assertEqual(self.request("GET","/link-discord")[0],303)
+
+    def test_web_rider_optional_discord_and_conflicts(self):
+        account=self.store.redeem_invite(self.store.issue_invite(self.admin,"Web rider"),"web_rider",PW)
+        knight=self.store.create_knight(account.id,"Web Knight",dict(strength=4,control=4,endurance=3,agility=3,resolve=3,tactics=3))
+        self.assertEqual(self.request("GET","/link-discord")[0],303)
+        self.request("GET","/login")
+        self.assertEqual(self.post("/link-discord",password=PW)[0],303)
+        self.assertEqual(self.post("/login",player_id="web_rider",password=PW)[0],303)
+        self.assertEqual(self.post("/link-discord",password="incorrect passphrase 123")[0],400)
+        import re
+        def issue():
+            status,_,body=self.post("/link-discord",password=PW)
+            self.assertEqual(status,200)
+            return re.search(rb"<code>([A-Za-z0-9_-]{43})</code>",body).group(1).decode()
+        old=issue();token=issue()
+        with self.assertRaises(IdentityError):self.store.attach_discord(old,102)
+        with self.assertRaises(IdentityError):self.store.attach_discord(token,101)
+        # Failed conflicting link must not consume the valid seal.
+        linked=self.store.attach_discord(token,102)
+        self.assertEqual(linked.id,account.id)
+        self.assertEqual(self.store.resolve_discord(102).id,account.id)
+        self.assertEqual(self.store.knight_id(account.id),knight)
+        with self.assertRaises(IdentityError):self.store.attach_discord(token,103)
+        self.assertIn(b"Discord: Linked",self.request("GET","/account")[2])
+
+    def test_link_expiration_and_suspension(self):
+        account=self.store.redeem_invite(self.store.issue_invite(self.admin,"Another rider"),"another",PW)
+        token=self.store.login("another",PW)
+        seal=self.store.issue_discord_seal(token,PW)
+        with self.store.transaction() as conn:
+            conn.execute("UPDATE link_tokens SET created_at=now()-interval '20 minutes', expires_at=now()-interval '10 minutes' WHERE account_id=%s",(account.id,))
+        with self.assertRaises(IdentityError):self.store.attach_discord(seal,102)
+        self.store.set_suspended(self.admin,account.id,True)
+        with self.assertRaises(IdentityError):self.store.issue_discord_seal(token,PW)
