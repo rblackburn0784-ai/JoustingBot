@@ -1,3 +1,12 @@
+## v2.9.9a — The Royal Gates
+
+Immersive medieval site-wide theme, invitation-only login and registration,
+approved password recovery, persistent sessions and protected player hall.
+Schema 6 unchanged, no gameplay writes, private web QA gate.
+See [Royal Gates deployment and security](docs/website-v299a.md).
+
+---
+
 ## v2.9.9 — The Grand Lists website foundations
 
 Responsive, illustrated, read-only website preview with original R2 artwork,
