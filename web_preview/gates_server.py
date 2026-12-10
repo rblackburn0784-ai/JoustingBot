@@ -1,0 +1,84 @@
+"""Royal Gates HTTPS-origin HTTP adapter behind Railway ingress."""
+import logging
+from http.server import ThreadingHTTPServer
+from threading import BoundedSemaphore
+from web_preview.server import Handler,CSP
+from web_preview.site import Preview,Response
+from web_preview.royal_gates import Gates,Reply,cookies
+
+AUTH_CSP=CSP.replace("form-action 'none'","form-action 'self'; script-src 'self'")
+
+class GatesHandler(Handler):
+    def dispatch(self,post=False,head=False):
+        try:
+            app=self.server.gates
+            if self.path=="/healthz" and not post:
+                self.deliver(Reply(Response(200,"application/json",b'{"status":"ok","version":"2.9.9a","gameplay":false,"invitation_only":true}')),head);return
+            if self.headers.get("Host")!=app.origin.removeprefix("https://"):
+                self.deliver(Reply(Response(403,"text/plain",b"Unknown host")),head);return
+            jar=cookies(self.headers.get("Cookie"))
+            if post:
+                if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length",[]))!=1:
+                    self.deliver(Reply(Response(400,"text/plain",b"Invalid request")));return
+                raw=self.headers.get("Content-Length","")
+                if not raw.isascii() or not raw.isdigit() or len(raw)>4 or int(raw)>4096:
+                    self.deliver(Reply(Response(413,"text/plain",b"Request too large")));return
+                reply=app.post(self.path,jar,self.headers.get("Origin"),self.headers.get("Content-Type"),self.rfile.read(int(raw)))
+            elif self.path=="/static/seal.js":
+                from web_preview.site import ROOT
+                reply=Reply(Response(200,"text/javascript; charset=utf-8",(ROOT/"seal.js").read_bytes(),"public, max-age=3600"))
+            else:reply=app.get(self.path,jar)
+            self.deliver(reply,head)
+        except Exception as exc:
+            logging.warning("Royal Gates request failed (%s)",type(exc).__name__)
+            self.deliver(Reply(Response(503,"text/plain; charset=utf-8",b"The registry is temporarily unavailable")),head)
+
+    def deliver(self,reply,head=False):
+        r=reply.response
+        self.send_response(r.status)
+        for k,v in (("Content-Type",r.content_type),("Content-Length",str(len(r.body))),
+            ("Cache-Control",r.cache),("Content-Security-Policy",AUTH_CSP),
+            ("Referrer-Policy","no-referrer"),("X-Content-Type-Options","nosniff"),
+            ("X-Frame-Options","DENY"),("Strict-Transport-Security","max-age=31536000"),
+            ("Permissions-Policy","camera=(), microphone=(), geolocation=()"),
+            ("X-Robots-Tag","noindex, nofollow"),("Cross-Origin-Resource-Policy","same-origin"),("Connection","close"))+reply.headers:
+            self.send_header(k,v)
+        self.end_headers();self.close_connection=True
+        if not head:self.wfile.write(r.body)
+    def do_GET(self):self.dispatch()
+    def do_HEAD(self):self.dispatch(head=True)
+    def do_POST(self):self.dispatch(post=True)
+    # Parent aliases for other methods retain the locked 405 handler.
+
+class BoundedServer(ThreadingHTTPServer):
+    daemon_threads=True
+    def __init__(self,*args):
+        self.slots=BoundedSemaphore(16)
+        super().__init__(*args)
+    def process_request(self,request,address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request);return
+        try:super().process_request(request,address)
+        except BaseException:self.slots.release();raise
+    def process_request_thread(self,request,address):
+        try:super().process_request_thread(request,address)
+        finally:self.slots.release()
+
+def make_server(port,gates,host="0.0.0.0"):
+    server=BoundedServer((host,port),GatesHandler);server.gates=gates
+    return server
+
+def run(env,port):
+    from db.migrate import initialize
+    from hosting import prepare_artwork
+    from services.web_identity import WebIdentity
+    dsn=env.get("DATABASE_URL")
+    if not dsn:raise SystemExit("Database required")
+    origin=env.get("JOUST_WEB_ORIGIN","")
+    from web_preview.royal_gates import origin_check
+    origin_check(origin)
+    initialize(dsn);prepare_artwork(env)
+    gates=Gates(Preview(strict=env.get("JOUST_REQUIRE_FULL_ART")=="true"),WebIdentity(dsn),origin,
+        enabled=env.get("JOUST_WEB_ACCOUNTS_ENABLED")=="true")
+    logging.info("Royal Gates 2.9.9a ready; private invitation access=%s; gameplay locked",gates.enabled)
+    with make_server(port,gates) as server:server.serve_forever()

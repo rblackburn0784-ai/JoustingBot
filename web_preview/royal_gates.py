@@ -1,0 +1,175 @@
+"""Invitation-only HTTP adapter. Public guide remains read-only.
+Explicit QA activation, exact origin, bounded forms and single-process throttling.
+Tokens are never placed in HTTP query strings; invitation links use fragments.
+"""
+from collections import OrderedDict,deque
+from dataclasses import dataclass
+from http.cookies import SimpleCookie,CookieError
+from hmac import compare_digest
+from threading import Lock
+from time import monotonic
+from urllib.parse import parse_qs,urlsplit
+import re
+import secrets
+
+from web_preview.site import Preview,Response,layout,esc,hero
+from services.identity import IdentityError
+from services.account_security import new_token,canonical_player_id
+
+SESSION="__Host-lists_session"
+CSRF="__Host-lists_seal"
+TOKEN=re.compile(r"[A-Za-z0-9_-]{43}")
+AUTH_PATHS={"/login","/register","/recover","/reset","/logout"}
+PROTECTED={"/hall","/account","/hall/knight","/hall/stable","/hall/armoury","/hall/training","/hall/tournaments","/hall/honours"}
+GENERIC_RECOVERY="If the account is eligible, your request has been placed before the Crown. Contact an administrator privately to verify your identity."
+
+def origin_check(origin):
+    u=urlsplit(origin)
+    if u.scheme!="https" or not u.hostname or u.username or u.password or u.port is not None or u.path or u.query or u.fragment or origin!="https://"+u.hostname:
+        raise ValueError("A canonical HTTPS origin is required")
+    return origin
+
+class Throttle:
+    """Bounded, conservative global and identity windows; no proxy-IP trust."""
+    def __init__(self,clock=monotonic):
+        self.clock=clock;self.lock=Lock();self.global_hits=deque();self.keys=OrderedDict()
+    def allow(self,key):
+        now=self.clock();cut=now-300
+        with self.lock:
+            while self.global_hits and self.global_hits[0]<=cut:self.global_hits.popleft()
+            if len(self.global_hits)>=90:return False
+            self.global_hits.append(now)
+            bucket=self.keys.setdefault(key,deque())
+            self.keys.move_to_end(key)
+            while bucket and bucket[0]<=cut:bucket.popleft()
+            if len(bucket)>=8:return False
+            bucket.append(now)
+            while len(self.keys)>512:self.keys.popitem(last=False)
+            return True
+
+def cookies(raw):
+    try:
+        jar=SimpleCookie();jar.load(raw or "")
+        return {k:v.value for k,v in jar.items()}
+    except CookieError:return {}
+
+def cookie(name,value,max_age):
+    return f"{name}={value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={max_age}"
+
+def form_field(name,label,kind="text",autocomplete="off",maximum=128):
+    return f'<label for="{name}">{esc(label)}</label><input id="{name}" name="{name}" type="{kind}" autocomplete="{autocomplete}" maxlength="{maximum}" required>'
+
+def panel(title,copy,inside):
+    return '<section class="registry"><div class="registry-art"><div class="registry-caption"><span>✦</span><p>BY DECREE OF THE CROWN</p><h2>The Royal Gates</h2><p>Honour • Skill • Glory</p></div></div><div class="parchment"><p class="eyebrow">THE HERALD’S REGISTRY</p><h1>'+esc(title)+'</h1><p>'+esc(copy)+'</p>'+inside+'</div></section>'
+
+def seal_field(seal):
+    return f'<input type="hidden" name="seal" value="{esc(seal)}">'
+
+@dataclass(frozen=True)
+class Reply:
+    response:Response
+    headers:tuple=()
+
+class Gates:
+    def __init__(self,preview,store,origin,*,enabled=False):
+        self.preview=preview;self.store=store;self.origin=origin_check(origin);self.enabled=enabled
+        self.throttle=Throttle()
+
+    def page(self,path,title,body,status=200,headers=()):
+        return Reply(Response(status,"text/html; charset=utf-8",layout(path,title,body)),headers)
+
+    def redirect(self,path,headers=()):
+        return Reply(Response(303,"text/plain; charset=utf-8",b"Continue"),(("Location",path),)+headers)
+
+    def seal(self,jar):
+        old=jar.get(CSRF,"")
+        if TOKEN.fullmatch(old):return old,()
+        token=new_token()
+        return token,(("Set-Cookie",cookie(CSRF,token,3600)),)
+
+    def form(self,path,jar,notice="",status=200):
+        seal,headers=self.seal(jar)
+        fields=seal_field(seal)
+        if path=="/login":
+            title="Enter the Lists";copy="Present your name and passphrase to the herald."
+            fields+=form_field("player_id","Player ID",autocomplete="username",maximum=24)+form_field("password","Passphrase","password","current-password")
+            action="Enter the Lists";links='<a href="/register">Claim your invitation</a> · <a href="/recover">Forgot your passphrase?</a>'
+        elif path=="/register":
+            title="Claim your place";copy="By royal invitation only. No email or Discord account required."
+            fields+=form_field("token","Heraldic invitation",maximum=43)+form_field("player_id","Player ID (3–24 letters, digits, underscores)",autocomplete="username",maximum=24)+form_field("password","Passphrase (15–128 characters)","password","new-password")+form_field("confirm","Confirm passphrase","password","new-password")
+            action="Seal the registry";links='<a href="/login">Already registered?</a><script src="/static/seal.js" defer></script>'
+        elif path=="/recover":
+            title="Recover your passphrase";copy="The steward must verify your claim before a new passphrase may be set."
+            fields+=form_field("player_id","Player ID",autocomplete="username",maximum=24)
+            action="Petition the Crown";links='<a href="/reset">Already have a reset seal?</a> · <a href="/login">Return to the gates</a>'
+        else:
+            title="Redeem your recovery seal";copy="Use the single-use seal provided privately by an administrator."
+            fields+=form_field("token","Recovery seal",maximum=43)+form_field("password","New passphrase (15–128 characters)","password","new-password")+form_field("confirm","Confirm passphrase","password","new-password")
+            action="Record new passphrase";links='<a href="/login">Return to the gates</a><script src="/static/seal.js" defer></script>'
+        body=(f'<p role="status" class="decree">{esc(notice)}</p>' if notice else "")+f'<form method="post" action="{path}">{fields}<button class="royal-button" type="submit">{action}</button></form><p class="registry-links">{links}</p>'
+        return self.page(path,title,panel(title,copy,body),status,headers)
+
+    def get(self,path,jar):
+        if not self.enabled or path not in AUTH_PATHS|PROTECTED:
+            if path in AUTH_PATHS|PROTECTED and not self.enabled:
+                return self.page(path,"Gates closed",panel("The gates are closed","Private website QA is not yet enabled.",'<a href="/">Return to the realm</a>'),503)
+            return Reply(self.preview.get(path))
+        if path=="/logout":return self.redirect("/hall")
+        if path in AUTH_PATHS:return self.form(path,jar)
+        account=self.store.session_account(jar.get(SESSION,""))
+        if not account:return self.redirect("/login")
+        seal,headers=self.seal(jar)
+        name=esc(account.player_id or "Rider")
+        menu="".join(f'<a class="iron-link" href="/hall/{key}">{label}</a>' for key,label in (("knight","My Knight"),("stable","Royal Stables"),("armoury","Armoury"),("training","Training Yard"),("tournaments","Tournament Hall"),("honours","Hall of Honours")))
+        logout=f'<form method="post" action="/logout">{seal_field(seal)}<button class="royal-button">Leave the Lists</button></form>'
+        if path=="/account":
+            body=f'<h2>Account Ledger</h2><p>Player ID: <strong>{name}</strong></p><p>Discord: {"Linked" if account.discord_id else "Not linked — optional linking arrives next."}</p><p>Account role: {esc(account.role)}</p><a href="/hall">Return to the hall</a>'
+        elif path=="/hall":
+            body=f'<h2>Welcome, {name}</h2><p>Your place in the registry is secured. Your playable knight dashboard will arrive in the next stages.</p><div class="hall-grid">{menu}</div><a href="/account">Account Ledger</a>'
+        else:
+            label=path.rsplit("/",1)[1].title()
+            body=f'<h2>{esc(label)}</h2><p>This chamber is being prepared. No web gameplay actions are enabled yet.</p><a href="/hall">Return to the hall</a>'
+        return self.page(path,"Player Hall",panel("The Great Hall","Your private knightly registry.",body+logout),headers=headers)
+
+    def post(self,path,jar,origin,content_type,raw):
+        if not self.enabled or path not in AUTH_PATHS:
+            return Reply(Response(405,"text/plain; charset=utf-8",b"Action unavailable"))
+        if origin!=self.origin or content_type!="application/x-www-form-urlencoded" or len(raw)>4096:
+            return Reply(Response(403,"text/plain; charset=utf-8",b"Request refused"))
+        try:
+            values=parse_qs(raw.decode("utf-8",errors="strict"),strict_parsing=True,keep_blank_values=True,max_num_fields=5)
+            if any(len(v)!=1 for v in values.values()):raise ValueError()
+            v={k:items[0] for k,items in values.items()}
+            expected={"/login":{"seal","player_id","password"},"/register":{"seal","token","player_id","password","confirm"},
+                "/recover":{"seal","player_id"},"/reset":{"seal","token","password","confirm"},"/logout":{"seal"}}[path]
+            if set(v)!=expected:raise ValueError()
+        except (UnicodeError,ValueError):
+            return Reply(Response(400,"text/plain; charset=utf-8",b"Invalid form"))
+        seal=jar.get(CSRF,"")
+        if not TOKEN.fullmatch(seal) or not TOKEN.fullmatch(v["seal"]) or not compare_digest(seal,v["seal"]):
+            return Reply(Response(403,"text/plain; charset=utf-8",b"Invalid registry seal"))
+        if path=="/logout":
+            self.store.logout(jar.get(SESSION,""))
+            return self.redirect("/login",(("Set-Cookie",cookie(SESSION,"",0)),("Set-Cookie",cookie(CSRF,"",0))))
+        try:key=path+":"+canonical_player_id(v.get("player_id",""))
+        except ValueError:key=path+":other"
+        if not self.throttle.allow(key):
+            return self.form(path,jar,"Too many petitions. Try again in five minutes.",429)
+        try:
+            if path=="/login":
+                token=self.store.login(v["player_id"],v["password"])
+                self.store.logout(jar.get(SESSION,""))
+                return self.redirect("/hall",(("Set-Cookie",cookie(SESSION,token,604800)),("Set-Cookie",cookie(CSRF,new_token(),3600))))
+            if path=="/recover":
+                self.store.anonymous_recovery(v["player_id"])
+                return self.form(path,jar,GENERIC_RECOVERY)
+            if v["password"]!=v["confirm"]:
+                return self.form(path,jar,"The passphrases do not match.",400)
+            if path=="/register":
+                self.store.redeem_invite(v["token"],v["player_id"],v["password"])
+                return self.form("/login",jar,"Your place in the registry is secured. Sign in to enter.")
+            self.store.redeem_reset(v["token"],v["password"])
+            return self.form("/login",jar,"Your new passphrase is recorded. Sign in again.")
+        except (IdentityError,ValueError):
+            message={"/login":"Player ID or passphrase not accepted.","/register":"Invitation or registration details not accepted. Check the invitation, Player ID and passphrase.","/reset":"Recovery seal or new passphrase not accepted.","/recover":GENERIC_RECOVERY}[path]
+            return self.form(path,jar,message,200 if path=="/recover" else 400)

@@ -73,6 +73,11 @@ def main():
         from services.hosted_discord import run_gateway
         run_gateway()
         return
+    if os.environ.get("JOUST_ROLE") == "website-gates":
+        from web_preview.gates_server import run
+        settings=Settings.from_env({**os.environ,"JOUST_ROLE":"foundation"})
+        run(os.environ,settings.port)
+        return
     if os.environ.get("JOUST_ROLE") == "website-preview":
         from web_preview.server import run
         settings=Settings.from_env({**os.environ,"JOUST_ROLE":"foundation"})

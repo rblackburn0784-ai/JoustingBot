@@ -8,7 +8,7 @@ from services.asset_distribution import safe_path
 from services.asset_health import BASE
 from services.arenas import ARENAS
 
-VERSION="2.9.9"
+VERSION="2.9.9a"
 ROOT=Path(__file__).resolve().parent
 NAV=(("/", "The Lists"),("/knight","Knight"),("/stable","Stables"),
      ("/armoury","Armoury"),("/arenas","Arenas"),("/training","Training"),
@@ -87,11 +87,11 @@ def layout(path,title,body):
 <link rel="stylesheet" href="/static/lists.css"></head><body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="masthead"><div class="topbar">
-<a class="brand" href="/"><span class="crest" aria-hidden="true">♜</span><span><small>THE REALM OF CHIVALRY</small><strong>The Grand Lists</strong></span></a>
+<a class="brand" href="/"><span class="crest" aria-hidden="true">♜</span><span><small>BY HONOUR AND LANCE</small><strong>The Grand Lists</strong></span></a>
 <a class="access" href="/login">Enter the Lists <span aria-hidden="true">›</span></a></div>
 <nav aria-label="Realm navigation">{nav}</nav></header>
 <main id="main" class="wrap">{body}</main>
-<footer><div><strong>The Grand Lists</strong><span>Honour • Skill • Glory</span></div><p>v{VERSION} · Website foundation · Private QA development</p><a href="/login">Account access</a></footer>
+<footer><div><strong>The Grand Lists</strong><span>Honour • Skill • Glory</span></div><p>v{VERSION} · The Royal Gates · Private QA</p><a href="/login">Account access</a></footer>
 </body></html>''').encode("utf-8")
 
 def hero(title,kicker,key,copy):
@@ -102,10 +102,10 @@ def tile(href,key,num,title,desc):
 
 def home():
     return layout("/","Welcome",hero("Ride for honour.\nFight for glory.","A MEDIEVAL JOUSTING REALM","hero","Forge your knight, raise your standard and ride into the Grand Lists.")+
-        '''<section class="notice" aria-label="Development status"><span class="seal" aria-hidden="true">✦</span><div><strong>The gates are being prepared</strong><p>This is the website foundation. Browse the realm; website accounts and playable features are locked for now. The private Discord game is separate from this preview.</p></div><a href="/register">Invitation access ›</a></section>
+        '''<section class="notice" aria-label="Development status"><span class="seal" aria-hidden="true">✦</span><div><strong>By decree of the Crown</strong><p>Explore the realm and its knightly orders. Access is by private invitation when enabled; playable website features are still being prepared.</p></div><a href="/register">Invitation access ›</a></section>
 <section class="realm"><div class="section-heading"><p class="eyebrow">DISCOVER THE REALM</p><h2>Choose your path</h2><p>Explore the halls, stables and arenas that will form your adventure.</p></div><div class="grid">'''+
         "".join(tile(*t) for t in TILES)+'''</div></section>
-<section class="pledge"><h2>One knight. One career.</h2><p>Standalone website accounts will be invitation-only, with optional Discord linking and shared progress. No email required.</p><a class="secondary" href="/login">Account information ›</a></section>''')
+<section class="pledge"><h2>One knight. One career.</h2><p>Standalone website accounts will be invitation-only, with optional Discord linking and shared progress. No email required.</p><a class="secondary" href="/login">Enter the registry ›</a></section>''')
 
 def guide(path):
     title,subtitle,key,sections=PAGES[path]
@@ -118,7 +118,7 @@ def guide(path):
         extra='<h2>Coat gallery</h2><div class="gallery">'+"".join(
             f'<figure>{image("horse-"+c,c.title()+" horse")}<figcaption>{esc(c.title())}</figcaption></figure>' for c in COATS)+"</div>"
     return layout(path,title,hero(title,"THE GRAND LISTS",key,subtitle)+
-        '<div class="notice"><span class="seal" aria-hidden="true">✦</span><div><strong>Realm guide</strong><p>This is an illustrated preview, not your live character or inventory. Account access is not yet open.</p></div></div>'+
+        '<div class="notice"><span class="seal" aria-hidden="true">✦</span><div><strong>Realm guide</strong><p>This is an illustrated preview, not your live character or inventory. Live gameplay is still being prepared.</p></div></div>'+
         '<section class="realm"><div class="feature-grid">'+cards+"</div>"+extra+"</section>")
 
 def access_page(path):
