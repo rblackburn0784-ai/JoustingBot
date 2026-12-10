@@ -13,7 +13,7 @@ class GatesHandler(Handler):
         try:
             app=self.server.gates
             if self.path=="/healthz" and not post:
-                self.deliver(Reply(Response(200,"application/json",b'{"status":"ok","version":"2.9.9a","gameplay":false,"invitation_only":true}')),head);return
+                self.deliver(Reply(Response(200,"application/json",b'{"status":"ok","version":"2.9.9b","gameplay":false,"invitation_only":true}')),head);return
             if self.headers.get("Host")!=app.origin.removeprefix("https://"):
                 self.deliver(Reply(Response(403,"text/plain",b"Unknown host")),head);return
             jar=cookies(self.headers.get("Cookie"))
@@ -80,5 +80,5 @@ def run(env,port):
     initialize(dsn);prepare_artwork(env)
     gates=Gates(Preview(strict=env.get("JOUST_REQUIRE_FULL_ART")=="true"),WebIdentity(dsn),origin,
         enabled=env.get("JOUST_WEB_ACCOUNTS_ENABLED")=="true")
-    logging.info("Royal Gates 2.9.9a ready; private invitation access=%s; gameplay locked",gates.enabled)
+    logging.info("Royal Gates 2.9.9b ready; private invitation access=%s; gameplay locked",gates.enabled)
     with make_server(port,gates) as server:server.serve_forever()

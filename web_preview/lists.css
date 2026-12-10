@@ -49,3 +49,5 @@ nav a[aria-current=page]{background:linear-gradient(#773429,#4c211c);border-bott
 .iron-link:hover{border-color:#c29a62}
 @media(max-width:760px){.registry{grid-template-columns:1fr}.registry-art{min-height:225px;border-right:0;border-bottom:3px double #a27b44}.registry-caption{padding:1.4rem}.registry-caption h2{font-size:1.8rem}.registry-caption>span{width:46px;height:46px;font-size:1.4rem}.parchment{padding:1.4rem}.topbar{gap:.5rem}nav a{font-size:.85rem}.notice .seal{width:38px;height:38px}}
 @media(max-width:370px){.hall-grid{grid-template-columns:1fr}.brand small{letter-spacing:.07em}.brand strong{font-size:1.15rem}}
+
+.link-seal{padding:1rem;border:3px double #96713e;background:#fff2d1;overflow-wrap:anywhere;user-select:all}.link-seal code{font-size:1rem;color:#552719}

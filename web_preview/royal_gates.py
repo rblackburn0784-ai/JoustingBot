@@ -19,7 +19,7 @@ from services.account_security import new_token,canonical_player_id
 SESSION="__Host-lists_session"
 CSRF="__Host-lists_seal"
 TOKEN=re.compile(r"[A-Za-z0-9_-]{43}")
-AUTH_PATHS={"/login","/register","/recover","/reset","/logout"}
+AUTH_PATHS={"/login","/register","/recover","/reset","/logout","/link-web","/link-discord"}
 PROTECTED={"/hall","/account","/hall/knight","/hall/stable","/hall/armoury","/hall/training","/hall/tournaments","/hall/honours"}
 GENERIC_RECOVERY="If the account is eligible, your request has been placed before the Crown. Contact an administrator privately to verify your identity."
 
@@ -93,7 +93,15 @@ class Gates:
         if path=="/login":
             title="Enter the Lists";copy="Present your name and passphrase to the herald."
             fields+=form_field("player_id","Player ID",autocomplete="username",maximum=24)+form_field("password","Passphrase","password","current-password")
-            action="Enter the Lists";links='<a href="/register">Claim your invitation</a> · <a href="/recover">Forgot your passphrase?</a>'
+            action="Enter the Lists";links='<a href="/register">Claim your invitation</a> · <a href="/recover">Forgot your passphrase?</a> · <a href="/link-web">Already ride on Discord?</a>'
+        elif path=="/link-web":
+            title="Unite your realm";copy="Already a Discord rider? Use /lists link_web in the private test server. This adds website credentials to your existing account, not a second knight."
+            fields+=form_field("token","Private linking seal",maximum=43)+form_field("player_id","Player ID (3–24 letters, digits, underscores)",autocomplete="username",maximum=24)+form_field("password","Passphrase (15–128 characters)","password","new-password")+form_field("confirm","Confirm passphrase","password","new-password")
+            action="Unite my account";links='<a href="/login">Already linked? Enter the Lists</a><script src="/static/seal.js" defer></script>'
+        elif path=="/link-discord":
+            title="Bind your Discord identity";copy="Confirm your passphrase to create a private ten-minute linking seal. Do not run /lists menu before redeeming it on Discord."
+            fields+=form_field("password","Current passphrase","password","current-password")
+            action="Issue linking seal";links='<a href="/account">Return to your ledger</a>'
         elif path=="/register":
             title="Claim your place";copy="By royal invitation only. No email or Discord account required."
             fields+=form_field("token","Heraldic invitation",maximum=43)+form_field("player_id","Player ID (3–24 letters, digits, underscores)",autocomplete="username",maximum=24)+form_field("password","Passphrase (15–128 characters)","password","new-password")+form_field("confirm","Confirm passphrase","password","new-password")
@@ -115,6 +123,11 @@ class Gates:
                 return self.page(path,"Gates closed",panel("The gates are closed","Private website QA is not yet enabled.",'<a href="/">Return to the realm</a>'),503)
             return Reply(self.preview.get(path))
         if path=="/logout":return self.redirect("/hall")
+        if path in ("/link-web","/link-discord"):
+            account=self.store.session_account(jar.get(SESSION,""))
+            if path=="/link-web" and account:return self.redirect("/account")
+            if path=="/link-discord" and not account:return self.redirect("/login")
+            if path=="/link-discord" and account.discord_id:return self.redirect("/account")
         if path in AUTH_PATHS:return self.form(path,jar)
         account=self.store.session_account(jar.get(SESSION,""))
         if not account:return self.redirect("/login")
@@ -123,7 +136,9 @@ class Gates:
         menu="".join(f'<a class="iron-link" href="/hall/{key}">{label}</a>' for key,label in (("knight","My Knight"),("stable","Royal Stables"),("armoury","Armoury"),("training","Training Yard"),("tournaments","Tournament Hall"),("honours","Hall of Honours")))
         logout=f'<form method="post" action="/logout">{seal_field(seal)}<button class="royal-button">Leave the Lists</button></form>'
         if path=="/account":
-            body=f'<h2>Account Ledger</h2><p>Player ID: <strong>{name}</strong></p><p>Discord: {"Linked" if account.discord_id else "Not linked — optional linking arrives next."}</p><p>Account role: {esc(account.role)}</p><a href="/hall">Return to the hall</a>'
+            summary=self.store.linked_summary(jar.get(SESSION,""))
+            link='<p>Discord: Linked. Both entrances lead to the same account.</p>' if summary["account"].discord_id else '<p>Discord: Not linked. Entirely optional.</p><a class="iron-link" href="/link-discord">Bind Discord identity</a>'
+            body=f'<h2>Account Ledger</h2><p>Player ID: <strong>{name}</strong></p><p>Knight: {esc(summary["knight"] or "Not yet created")}</p>{link}<p>Account role: {esc(account.role)}</p><a href="/hall">Return to the hall</a>'
         elif path=="/hall":
             body=f'<h2>Welcome, {name}</h2><p>Your place in the registry is secured. Your playable knight dashboard will arrive in the next stages.</p><div class="hall-grid">{menu}</div><a href="/account">Account Ledger</a>'
         else:
@@ -141,7 +156,7 @@ class Gates:
             if any(len(v)!=1 for v in values.values()):raise ValueError()
             v={k:items[0] for k,items in values.items()}
             expected={"/login":{"seal","player_id","password"},"/register":{"seal","token","player_id","password","confirm"},
-                "/recover":{"seal","player_id"},"/reset":{"seal","token","password","confirm"},"/logout":{"seal"}}[path]
+                "/recover":{"seal","player_id"},"/reset":{"seal","token","password","confirm"},"/logout":{"seal"},"/link-web":{"seal","token","player_id","password","confirm"},"/link-discord":{"seal","password"}}[path]
             if set(v)!=expected:raise ValueError()
         except (UnicodeError,ValueError):
             return Reply(Response(400,"text/plain; charset=utf-8",b"Invalid form"))
@@ -151,11 +166,19 @@ class Gates:
         if path=="/logout":
             self.store.logout(jar.get(SESSION,""))
             return self.redirect("/login",(("Set-Cookie",cookie(SESSION,"",0)),("Set-Cookie",cookie(CSRF,"",0))))
+        if path in ("/link-web","/link-discord"):
+            account=self.store.session_account(jar.get(SESSION,""))
+            if path=="/link-web" and account:return self.redirect("/account")
+            if path=="/link-discord" and not account:return self.redirect("/login")
         try:key=path+":"+canonical_player_id(v.get("player_id",""))
         except ValueError:key=path+":other"
         if not self.throttle.allow(key):
             return self.form(path,jar,"Too many petitions. Try again in five minutes.",429)
         try:
+            if path=="/link-discord":
+                token=self.store.issue_discord_seal(jar.get(SESSION,""),v["password"])
+                body='<p class="decree">Keep this seal private. In the approved Discord server, run <strong>/lists link_discord</strong> and paste the seal into its token field. It expires in ten minutes.</p><p class="link-seal"><code>'+esc(token)+'</code></p><p>Do not create another account in Discord first. If your Discord identity already belongs to a different account, contact the administrator. No accounts will be merged.</p><a href="/account">Return to your ledger</a>'
+                return self.page(path,"Linking seal",panel("Your heraldic seal","One account, one knight.",body))
             if path=="/login":
                 token=self.store.login(v["player_id"],v["password"])
                 self.store.logout(jar.get(SESSION,""))
@@ -165,11 +188,14 @@ class Gates:
                 return self.form(path,jar,GENERIC_RECOVERY)
             if v["password"]!=v["confirm"]:
                 return self.form(path,jar,"The passphrases do not match.",400)
+            if path=="/link-web":
+                self.store.attach_web(v["token"],v["player_id"],v["password"])
+                return self.form("/login",jar,"Your original account and knight are preserved. Sign in with your new credentials.")
             if path=="/register":
                 self.store.redeem_invite(v["token"],v["player_id"],v["password"])
                 return self.form("/login",jar,"Your place in the registry is secured. Sign in to enter.")
             self.store.redeem_reset(v["token"],v["password"])
             return self.form("/login",jar,"Your new passphrase is recorded. Sign in again.")
         except (IdentityError,ValueError):
-            message={"/login":"Player ID or passphrase not accepted.","/register":"Invitation or registration details not accepted. Check the invitation, Player ID and passphrase.","/reset":"Recovery seal or new passphrase not accepted.","/recover":GENERIC_RECOVERY}[path]
+            message={"/login":"Player ID or passphrase not accepted.","/register":"Invitation or registration details not accepted. Check the invitation, Player ID and passphrase.","/reset":"Recovery seal or new passphrase not accepted.","/recover":GENERIC_RECOVERY,"/link-web":"Linking seal or credentials not accepted. Request a fresh seal from Discord; conflicting accounts cannot be merged.","/link-discord":"Unable to issue a seal. Check your passphrase and account status."}[path]
             return self.form(path,jar,message,200 if path=="/recover" else 400)

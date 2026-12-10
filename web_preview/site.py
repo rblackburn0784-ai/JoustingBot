@@ -8,7 +8,7 @@ from services.asset_distribution import safe_path
 from services.asset_health import BASE
 from services.arenas import ARENAS
 
-VERSION="2.9.9a"
+VERSION="2.9.9b"
 ROOT=Path(__file__).resolve().parent
 NAV=(("/", "The Lists"),("/knight","Knight"),("/stable","Stables"),
      ("/armoury","Armoury"),("/arenas","Arenas"),("/training","Training"),
@@ -91,7 +91,7 @@ def layout(path,title,body):
 <a class="access" href="/login">Enter the Lists <span aria-hidden="true">›</span></a></div>
 <nav aria-label="Realm navigation">{nav}</nav></header>
 <main id="main" class="wrap">{body}</main>
-<footer><div><strong>The Grand Lists</strong><span>Honour • Skill • Glory</span></div><p>v{VERSION} · The Royal Gates · Private QA</p><a href="/login">Account access</a></footer>
+<footer><div><strong>The Grand Lists</strong><span>Honour • Skill • Glory</span></div><p>v{VERSION} · The United Realm · Private QA</p><a href="/login">Account access</a></footer>
 </body></html>''').encode("utf-8")
 
 def hero(title,kicker,key,copy):
@@ -105,7 +105,7 @@ def home():
         '''<section class="notice" aria-label="Development status"><span class="seal" aria-hidden="true">✦</span><div><strong>By decree of the Crown</strong><p>Explore the realm and its knightly orders. Access is by private invitation when enabled; playable website features are still being prepared.</p></div><a href="/register">Invitation access ›</a></section>
 <section class="realm"><div class="section-heading"><p class="eyebrow">DISCOVER THE REALM</p><h2>Choose your path</h2><p>Explore the halls, stables and arenas that will form your adventure.</p></div><div class="grid">'''+
         "".join(tile(*t) for t in TILES)+'''</div></section>
-<section class="pledge"><h2>One knight. One career.</h2><p>Standalone website accounts will be invitation-only, with optional Discord linking and shared progress. No email required.</p><a class="secondary" href="/login">Enter the registry ›</a></section>''')
+<section class="pledge"><h2>One knight. One career.</h2><p>Standalone website accounts are invitation-only, with optional Discord linking and shared progress. No email required.</p><a class="secondary" href="/login">Enter the registry ›</a></section>''')
 
 def guide(path):
     title,subtitle,key,sections=PAGES[path]
