@@ -117,11 +117,17 @@ class CombatStore(CareStore):
             "gear":gear,"already_injured":bool(wounds),"bond_bonus":bond["obedience_bonus"],"support_token":support}
         return fighter,side
 
-    def create_challenge(self, actor: int, opponent_account: int, arena: str) -> UUID:
+    def create_challenge(self, actor: int, opponent_account: int, arena: str, *, request_id=None) -> UUID:
         if not isinstance(arena,str) or arena not in ARENAS:
             raise GameplayError("Unknown arena")
+        request=str(_uuid(request_id)) if request_id is not None else None
         with self.transaction() as conn:
             a,b = self._pair(conn,actor,opponent_account)
+            if request:
+                previous=conn.execute("SELECT id,opponent_id,details FROM challenges WHERE challenger_id=%s AND details->>'web_request'=%s",(a[0],request)).fetchone()
+                if previous:
+                    if previous[1]!=b[0] or previous[2]["arena"]!=arena:raise GameplayError("Request already used")
+                    return previous[0]
             self._idle(conn,a[0])
             self._idle(conn,b[0])
             self._fighter(conn,a)
@@ -130,7 +136,7 @@ class CombatStore(CareStore):
             cid = uuid4()
             conn.execute("""INSERT INTO challenges(id,realm_id,challenger_id,opponent_id,status,expires_at,details)
                 VALUES (%s,%s,%s,%s,'pending',clock_timestamp()+interval '240 seconds',%s)""",
-                (cid,a[1],a[0],b[0],Jsonb({"arena":arena,"plans":{}})))
+                (cid,a[1],a[0],b[0],Jsonb({"arena":arena,"plans":{},**({"web_request":request} if request else {})})))
             return cid
 
     def challenge_view(self, actor: int, challenge) -> dict:
@@ -239,16 +245,25 @@ class CombatStore(CareStore):
             conn.execute("UPDATE challenges SET status='resolved' WHERE id=%s",(cid,))
             return journal
 
-    def train(self, actor: int, npc_key: str, arena: str, plan: TacticPlan) -> dict:
+    def train(self, actor: int, npc_key: str, arena: str, plan: TacticPlan, *, request_id=None) -> dict:
         plan = _plan(plan)
         if not isinstance(npc_key,str) or not isinstance(arena,str) or arena not in ARENAS:
             raise GameplayError("Unknown trainer or arena")
         npc = opponent(npc_key)
         if not npc:
             raise GameplayError("Unknown trainer")
+        request=str(_uuid(request_id)) if request_id is not None else None
         with self.transaction() as conn:
             knight = self._knight(conn,actor)
             kid,realm = knight[:2]
+            if request:
+                row=conn.execute("""SELECT m.result FROM matches m JOIN match_participants p ON p.match_id=m.id
+                    WHERE p.knight_id=%s AND m.mode='training' AND m.result->>'web_request'=%s""",(kid,request)).fetchone()
+                if row:
+                    saved=row[0]
+                    if saved["arena_key"]!=arena or saved["b"]["knight"]!=npc.name or saved["a"]["tactics"]!=plan.as_dict():
+                        raise GameplayError("Request already used")
+                    return saved
             self._idle(conn,kid)
             player = self._fighter(conn,knight)
             self._cooldown(conn,kid,"training",TRAIN_COOLDOWN_SECONDS)
@@ -260,8 +275,12 @@ class CombatStore(CareStore):
                 "horse_breed":nf.horse_breed,"horse_stats":nf.horse_stats,
                 "knight_stats":nf.knight_stats,"gear":{**STARTER,"lance":nf.lance_key,
                     "armour":nf.armour_key,"barding":nf.barding_key}}
-            return self._run(conn,realm,"training",arena,player,(nf,ns),plan,
+            journal=self._run(conn,realm,"training",arena,player,(nf,ns),plan,
                 adaptive_tactics(npc,realm,kid,history))
+            if request:
+                journal["web_request"]=request
+                conn.execute("UPDATE matches SET result=%s WHERE id=%s",(Jsonb(journal),_uuid(journal["id"])))
+            return journal
 
     def replay(self, actor: int, match) -> dict:
         mid = _uuid(match)

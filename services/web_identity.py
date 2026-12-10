@@ -10,6 +10,7 @@ from services.account_security import canonical_player_id,hash_password,verify_p
 DUMMY_HASH=hash_password(secrets.token_urlsafe(32))
 
 _web_session=ContextVar("web_actor_session",default=None)
+_web_pair=ContextVar("web_combat_pair",default=())
 
 class WebIdentity(RoyalStore):
     @contextmanager
@@ -24,11 +25,83 @@ class WebIdentity(RoyalStore):
         account=super()._account(conn,account_id,admin=admin)
         scoped=_web_session.get()
         if scoped is not None:
-            if scoped[0]!=account.id or not conn.execute("""SELECT 1 FROM sessions
+            if account.id!=scoped[0]:
+                if not admin and account.id in _web_pair.get():return account
+                raise IdentityError("Session unavailable")
+            if not conn.execute("""SELECT 1 FROM sessions
                 WHERE digest=%s AND account_id=%s AND revoked_at IS NULL
                 AND expires_at>clock_timestamp()""",(scoped[1],account.id)).fetchone():
                 raise IdentityError("Session unavailable")
         return account
+
+    def _pair(self,conn,a,b):
+        scoped=_web_session.get()
+        if scoped is None:return super()._pair(conn,a,b)
+        if scoped[0] not in (a,b):raise IdentityError("Session unavailable")
+        mark=_web_pair.set((a,b))
+        try:return super()._pair(conn,a,b)
+        finally:_web_pair.reset(mark)
+
+    def yard_state(self,actor):
+        from datetime import timezone,timedelta
+        with self.transaction() as conn:
+            kid,realm,_,_=self._knight(conn,actor)
+            now=self._now(conn)
+            day=now.astimezone(timezone.utc).replace(hour=0,minute=0,second=0,microsecond=0)
+            xp=conn.execute("""SELECT coalesce(sum(r.xp_delta),0) FROM match_rewards r
+                JOIN matches m ON m.id=r.match_id WHERE r.knight_id=%s AND m.mode='training'
+                AND m.completed_at>=%s AND m.completed_at<%s""",(kid,day,day+timedelta(days=1))).fetchone()[0]
+            cooldowns={key:max(0,int((at-now).total_seconds()+0.999)) for key,at in conn.execute(
+                "SELECT action_key,available_at FROM cooldowns WHERE knight_id=%s",(kid,))}
+            rows=conn.execute("""SELECT c.id,ka.name,kb.name,c.status,c.expires_at,c.arena_key
+                FROM challenges c JOIN knights ka ON ka.id=c.challenger_id JOIN knights kb ON kb.id=c.opponent_id
+                WHERE (c.challenger_id=%s OR c.opponent_id=%s)
+                ORDER BY c.expires_at DESC,c.id DESC LIMIT 30""".replace("c.arena_key","c.details->>'arena'"),(kid,kid))
+            challenges=[{"id":str(cid),"a":a,"b":b,"status":"expired" if status=="pending" and at<=now else status,
+                "expires_at":at.isoformat(),"arena":arena} for cid,a,b,status,at,arena in rows]
+            busy=any(x["status"] in ("pending","accepted") for x in challenges)
+            opponents=[{"account":aid,"name":name} for aid,name in conn.execute("""SELECT a.id,k.name FROM accounts a
+                JOIN knights k ON k.account_id=a.id JOIN knight_loadouts l ON l.knight_id=k.id
+                WHERE a.status='active' AND a.id<>%s AND k.realm_id=%s AND l.horse_id IS NOT NULL
+                ORDER BY lower(k.name),a.id LIMIT 100""",(actor,realm))]
+            history=[{"id":str(mid),"mode":mode,"at":at.isoformat(),"a":r["a"]["knight"],"b":r["b"]["knight"],
+                "score_a":r["a"]["score"],"score_b":r["b"]["score"]} for mid,mode,at,r in conn.execute(
+                """SELECT m.id,m.mode,m.completed_at,m.result FROM matches m JOIN match_participants p ON p.match_id=m.id
+                WHERE p.knight_id=%s ORDER BY m.completed_at DESC,m.id DESC LIMIT 30""",(kid,))]
+            return {"xp_today":int(xp),"cooldowns":cooldowns,"challenges":challenges,"busy":busy,"opponents":opponents,"history":history}
+
+    def yard_challenge(self,actor,cid):
+        from services.shared_combat import _uuid
+        with self.transaction() as conn:
+            ids,a,b,row=self._challenge(conn,actor,_uuid(cid))
+            seat="a" if actor==ids[0] else "b"
+            plans=row[5].get("plans",{})
+            match=conn.execute("SELECT id FROM matches WHERE challenge_id=%s",(_uuid(cid),)).fetchone()
+            now=self._now(conn)
+            return {"id":str(cid),"a":a[2],"b":b[2],"status":"expired" if row[3]=="pending" and row[4]<=now else row[3],
+                "arena":row[5]["arena"],"expires_at":row[4].isoformat(),"seconds":max(0,int((row[4]-now).total_seconds()+0.999)),
+                "your_seat":seat,"locked_a":"a" in plans,"locked_b":"b" in plans,"your_plan":plans.get(seat),
+                "match":str(match[0]) if match else None}
+
+    def yard_treatment(self,actor,receipt):
+        from services.shared_combat import _uuid
+        from services.shared_gameplay import GameplayError
+        with self.transaction() as conn:
+            kid=self._knight(conn,actor)[0]
+            row=conn.execute("SELECT outcome FROM injury_treatments WHERE id=%s AND knight_id=%s",(_uuid(receipt),kid)).fetchone()
+            if not row:raise GameplayError("Treatment unavailable")
+            return row[0]
+
+    def yard_drill(self,actor,key):
+        from services.shared_gameplay import GameplayError
+        from services.drills import DRILLS
+        if key not in DRILLS:raise GameplayError("Unknown drill")
+        with self.transaction() as conn:
+            kid=self._knight(conn,actor)[0]
+            row=conn.execute("""SELECT day,roll,bonus,target,success FROM drill_attempts
+                WHERE knight_id=%s AND drill_key=%s ORDER BY day DESC LIMIT 1""",(kid,key)).fetchone()
+            if not row:raise GameplayError("Drill unavailable")
+            return dict(zip(("day","roll","bonus","target","success"),row))
 
     def knight_status(self,actor):
         with self.transaction() as conn:
