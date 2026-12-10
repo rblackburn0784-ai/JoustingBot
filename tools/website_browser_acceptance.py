@@ -7,6 +7,7 @@ from web_preview.knight_quarters import render,statusbar,DEFAULT
 from services.tactics import TacticPlan
 from services.economy_rules import STARTER
 from web_preview.server import make_server
+from web_preview import royal_stables as stable
 
 def main():
     output=Path("website-acceptance");output.mkdir(exist_ok=True)
@@ -21,6 +22,15 @@ def main():
         preview.routes[path]=Response(200,"text/html; charset=utf-8",layout(path,"Knight acceptance",
             statusbar({"name":profile["name"],"gold":125,"xp":27,"injuries":0} if p else None,seal)+render(p,c,seal),private=True))
     preview.routes["/static/knight.js"]=Response(200,"text/javascript; charset=utf-8",(ROOT/"knight.js").read_bytes())
+    horse={"id":1,"name":"Storm","breed":"Destrier","details":{"stats":stable.DEFAULT,"gear":{k:STARTER[k] for k in ("saddle","bridle","barding","shoes")},"visual_coat":"black"},
+        "bond":{"score":42,"rank":"Trusted Partner","matches":12,"obedience_bonus":1,"can_groom":True}}
+    stable_profile={**profile,"horses":[horse],"horse_id":1}
+    for path,real in (("/visual/stable",stable.PATH),("/visual/mount",stable.detail_path(1)),("/visual/new-mount",stable.NEW)):
+        body,status=stable.render(stable_profile,{"busy":False,"records":{}},seal,real)
+        assert status==200
+        preview.routes[path]=Response(200,"text/html; charset=utf-8",layout(path,"Stable acceptance",
+            statusbar({"name":profile["name"],"gold":125,"xp":27,"injuries":0},seal)+body,private=True))
+    preview.routes["/static/stable.js"]=Response(200,"text/javascript; charset=utf-8",(ROOT/"stable.js").read_bytes())
     server=make_server(0,preview,host="127.0.0.1")
     thread=Thread(target=server.serve_forever,daemon=True);thread.start()
     base=f"http://127.0.0.1:{server.server_port}"
@@ -52,6 +62,12 @@ def main():
                     page.wait_for_function("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)")
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,path)
                     assert page.locator("[data-allocation]").count()==1
+                    page.screenshot(path=str(output/(label+"-"+path.rsplit("/",1)[1]+".png")),full_page=True)
+                for path in ("/visual/stable","/visual/mount","/visual/new-mount"):
+                    assert page.goto(base+path).status==200
+                    page.locator("img").evaluate_all("(images) => images.forEach(i => i.loading = 'eager')")
+                    page.wait_for_function("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)")
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,path)
                     page.screenshot(path=str(output/(label+"-"+path.rsplit("/",1)[1]+".png")),full_page=True)
                 page.close()
             browser.close()

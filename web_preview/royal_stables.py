@@ -65,7 +65,7 @@ def render(profile,career,seal,path,notice=""):
     if path==NEW:
         return heading("Choose your steed","A companion for the long road.")+message+'<p><a href="/hall/stable">Return to the stable</a></p>'+create_form(seal,busy),200
     if match:=DETAIL.fullmatch(path):
-        hid=horse_id(match[1])
+        hid=int(match[1])
         h=next((h for h in profile["horses"] if h["id"]==hid),None)
         if not h:return heading("Horse unavailable","Return to your own stable.")+'<p><a href="/hall/stable">Royal Stables</a></p>',404
         coat=coat_of(h);bond=h["bond"];active=hid==profile["horse_id"]
@@ -86,7 +86,7 @@ def render(profile,career,seal,path,notice=""):
         coat=coat_of(h);active=h["id"]==profile["horse_id"]
         cards.append(f'<a class="tile horse-card" href="{detail_path(h["id"])}"><div class="tile-art">{image("horse-"+coat,h["name"]+" coat illustration")}</div><div class="tile-body"><p class="eyebrow">{"ACTIVE MOUNT" if active else "STABLE RECORD"}</p><h3>{esc(h["name"])}</h3><p>{esc(h["breed"])} · {coat.title()}</p><p>Bond {h["bond"]["score"]}/100 · {esc(h["bond"]["rank"])}</p><span class="arrow">Inspect mount ›</span></div></a>')
     active=next((h for h in horses if h["id"]==profile["horse_id"]),None)
-    pagination=f'<nav class="stable-pages" aria-label="Stable pages">{f"<a href={PATH}/page/{page-1}>Previous</a>" if page>1 else ""}<span>Page {page} of {last}</span>{f"<a href={PATH}/page/{page+1}>Next</a>" if page<last else ""}</nav>'
+    pagination=f'<nav class="stable-pages" aria-label="Stable pages">{f"<a href='{PATH}/page/{page-1}'>Previous</a>" if page>1 else ""}<span>Page {page} of {last}</span>{f"<a href='{PATH}/page/{page+1}'>Next</a>" if page<last else ""}</nav>'
     return heading("Royal Stables",f"{count} owned mounts · Active: "+(active["name"] if active else "None"))+message+f'<section class="stable-toolbar"><a class="primary" href="{NEW}">Register a new mount</a>'+ (f'<a class="secondary" href="{detail_path(active["id"])}">Inspect active mount</a>' if active else "")+'</section>'+('<div class="grid stable-grid">'+"".join(cards)+"</div>"+pagination if cards else '<section class="parchment knight-panel"><h2>Your stalls await</h2><p>Register your first horse, then bind it as your active mount.</p></section>'),200
 
 def execute(store,actor,path,v):

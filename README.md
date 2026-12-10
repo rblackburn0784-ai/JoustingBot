@@ -1,3 +1,9 @@
+## v2.9.9d — Royal Stables
+
+Illustrated shared mount management, 24-point creation, five coats, active mount binding, daily grooming and bond, gear inspection and horse career records. See [Royal Stables](docs/website-v299d.md).
+
+---
+
 ## v2.9.9c — The Knight's Quarters
 
 Shared knight creation, attributes, career ledger, equipment and injuries, tactics and respec, with medieval authenticated status/navigation. Schema 6 unchanged. See [Knight's Quarters](docs/website-v299c.md).

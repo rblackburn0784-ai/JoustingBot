@@ -214,6 +214,73 @@ class GatesTests(unittest.TestCase):
         self.assertIsNone(self.store.knight_id(acct.id))
         self.assertEqual(self.post("/hall/knight/create",name="Revoked",**stats)[0],303)
 
+    def test_royal_stables_shared_mounts(self):
+        from services.character_rules import STATS,HORSE_STATS
+        from services.shared_gameplay import GameplayError
+        from uuid import uuid4
+        acct=self.store.redeem_invite(self.store.issue_invite(self.admin,"Stable fixture"),"stable_fixture",PW)
+        self.request("GET","/login")
+        self.assertEqual(self.post("/login",player_id="stable_fixture",password=PW)[0],303)
+        self.assertIn(b"Swear your knightly oath",self.request("GET","/hall/stable")[2])
+        self.store.create_knight(acct.id,"Stable Rider",dict(zip(STATS,(4,4,3,3,3,3))))
+        stats=dict(zip(HORSE_STATS,(5,5,5,5,4)))
+        self.assertIn(b"Register mount",self.request("GET","/hall/stable/new")[2])
+        values={"name":"Storm","breed":"Destrier","coat":"white","request":str(uuid4()),**stats}
+        self.assertEqual(self.post("/hall/stable/create",**{**values,"speed":10})[0],400)
+        self.assertEqual(self.post("/hall/stable/create",**values)[0],303)
+        self.assertEqual(self.post("/hall/stable/create",**values)[0],303)
+        profile=self.store.profile(acct.id)
+        self.assertEqual(len(profile["horses"]),1)
+        hid=profile["horses"][0]["id"]
+        self.assertEqual(profile["horses"][0]["details"]["visual_coat"],"white")
+        path="/hall/stable/horse/"+str(hid)
+        body=self.request("GET",path)[2]
+        for label in (b"Storm",b"Mount attributes",b"Coat gallery",b"Mount's chronicle"):
+            self.assertIn(label,body)
+        self.assertEqual(self.post("/hall/stable/bind",horse=hid)[0],303)
+        self.assertEqual(self.post("/hall/stable/coat",horse=hid,coat="grey")[0],303)
+        self.assertEqual(self.post("/hall/stable/groom",horse=hid)[0],303)
+        self.assertEqual(self.post("/hall/stable/groom",horse=hid)[0],400)
+        profile=self.store.profile(acct.id)
+        self.assertEqual(profile["horse_id"],hid)
+        self.assertEqual(profile["horses"][0]["details"]["stats"],stats)
+        self.assertEqual(profile["horses"][0]["details"]["visual_coat"],"grey")
+        self.assertEqual(profile["horses"][0]["bond"]["score"],3)
+        seal=self.store.issue_discord_seal(self.jar[SESSION],PW)
+        self.store.attach_discord(seal,102)
+        actor=self.store.resolve_discord(102).id
+        self.assertEqual(actor,acct.id)
+        with self.assertRaises(GameplayError):self.store.groom(actor,hid)
+        second=self.store.create_horse(actor,"Silver","Palfrey",stats)
+        self.store.bind_horse(actor,second)
+        self.assertIn(b"Active: Silver",self.request("GET","/hall/stable")[2])
+
+    def test_stable_ownership_and_session_bound_actions(self):
+        from services.character_rules import STATS,HORSE_STATS
+        from uuid import uuid4
+        self.store.create_knight(self.admin,"Admin Rider",dict(zip(STATS,(4,4,3,3,3,3))))
+        other=self.store.create_horse(self.admin,"Private Mount","Courser",dict(zip(HORSE_STATS,(5,5,5,5,4))))
+        acct=self.store.redeem_invite(self.store.issue_invite(self.admin,"Ownership fixture"),"stable_guard",PW)
+        self.store.create_knight(acct.id,"Guard Rider",dict(zip(STATS,(4,4,3,3,3,3))))
+        self.request("GET","/login")
+        self.assertEqual(self.request("GET","/hall/stable/horse/"+str(other))[0],303)
+        self.assertEqual(self.post("/login",player_id="stable_guard",password=PW)[0],303)
+        status,_,body=self.request("GET","/hall/stable/horse/"+str(other))
+        self.assertEqual(status,404)
+        self.assertNotIn(b"Private Mount",body)
+        self.assertEqual(self.request("GET","/hall/stable/horse/9999999999999999999")[0],404)
+        for action in ("bind","groom","coat"):
+            payload={"horse":other}
+            if action=="coat":payload["coat"]="black"
+            self.assertEqual(self.post("/hall/stable/"+action,**payload)[0],400)
+        self.assertEqual(self.request("POST","/hall/stable/groom",{"seal":self.jar[CSRF],"horse":other},origin="https://evil.test")[0],403)
+        self.assertEqual(self.post("/hall/stable/bind",horse=other,actor_id=self.admin)[0],400)
+        self.assertEqual(self.store.profile(self.admin)["horses"][0]["bond"]["score"],0)
+        self.assertIsNone(self.store.profile(acct.id)["horse_id"])
+        token=self.jar[SESSION]
+        self.store.logout(token)
+        self.assertEqual(self.post("/hall/stable/create",name="Revoked",breed="Courser",coat="default",request=str(uuid4()),**dict(zip(HORSE_STATS,(5,5,5,5,4))))[0],303)
+
 
 class IngressTests(unittest.TestCase):
     def test_default_listener_accepts_ipv4_and_ipv6(self):
@@ -231,7 +298,7 @@ class IngressTests(unittest.TestCase):
                         conn.request("GET","/healthz")
                         response=conn.getresponse()
                         self.assertEqual(response.status,200)
-                        self.assertIn(b"2.9.9c",response.read())
+                        self.assertIn(b"2.9.9d",response.read())
                     finally:conn.close()
         finally:
             server.shutdown();server.server_close();thread.join()
