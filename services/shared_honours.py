@@ -108,11 +108,13 @@ class HonoursStore(CircuitStore):
             kid,realm,*_=self._knight(conn,actor)
             return self._daily(conn,kid,realm,self._now(conn))
 
-    def claim_goal(self,actor,key):
+    def claim_goal(self,actor,key,*,expected_day=None):
         if not isinstance(key,str) or key not in GOAL_RENOWN:raise GameplayError("Unknown objective.")
         with self.transaction() as conn:
             kid,realm,*_=self._knight(conn,actor)
             now=self._now(conn)
+            if expected_day is not None and expected_day!=now.astimezone(timezone.utc).date().isoformat():
+                raise GameplayError("Objective day has changed; refresh the ledger.")
             goal=self._daily(conn,kid,realm,now)["goals"][key]
             if not goal["earned"]:raise GameplayError("Complete the objective first.")
             if goal["claimed"]:raise GameplayError("Already claimed today.")

@@ -20,6 +20,7 @@ from web_preview import royal_armoury as armoury
 from web_preview import training_yard as yard
 from web_preview import cinematic
 from web_preview import tournament_hall as tourney
+from web_preview import hall_of_honours as honour
 from services.account_security import new_token,canonical_player_id
 
 SESSION="__Host-lists_session"
@@ -127,7 +128,7 @@ class Gates:
 
     def get(self,path,jar):
         if match:=cinematic.MEDIA.fullmatch(path):return self.cinematic_media(jar,match[1],match[2])
-        protected=path in PROTECTED or stables.protected(path) or armoury.protected(path) or yard.protected(path) or tourney.protected(path)
+        protected=path in PROTECTED or stables.protected(path) or armoury.protected(path) or yard.protected(path) or tourney.protected(path) or honour.protected(path)
         if not self.enabled or not (path in AUTH_PATHS or protected):
             if (path in AUTH_PATHS or protected) and not self.enabled:
                 return self.page(path,"Gates closed",panel("The gates are closed","Private website QA is not yet enabled.",'<a href="/">Return to the realm</a>'),503)
@@ -152,6 +153,7 @@ class Gates:
         if armoury.protected(path):return self.armoury_page(jar,path)
         if yard.protected(path):return self.yard_page(jar,path)
         if tourney.protected(path):return self.tourney_page(jar,path)
+        if honour.protected(path):return self.honour_page(jar,path)
         name=esc(account.player_id or "Rider")
         menu="".join(f'<a class="iron-link" href="/hall/{key}">{label}</a>' for key,label in (("knight","My Knight"),("stable","Royal Stables"),("armoury","Armoury"),("training","Training Yard"),("tournaments","Tournament Hall"),("houses","Noble Houses"),("honours","Hall of Honours")))
         logout=f'<form method="post" action="/logout">{seal_field(seal)}<button class="royal-button">Leave the Lists</button></form>'
@@ -242,8 +244,28 @@ class Gates:
         body,code=tourney.render(detail,seal,path,notice)
         return self.page(path,"Tournament Hall",quarters.statusbar(summary,seal)+body,status if status!=200 else code,headers,private=True)
 
+    def honour_page(self,jar,path=honour.PATH,notice="",status=200):
+        seal,headers=self.seal(jar)
+        with self.store.web_actor(jar.get(SESSION,"")) as actor:
+            summary=self.store.knight_status(actor)
+            detail=None
+            if summary:
+                if path in (honour.PATH,honour.TITLES,honour.EARNED,honour.TROPHIES):
+                    detail=self.store.honours(actor)
+                    if path==honour.PATH:detail["daily"]=self.store.daily(actor)
+                    detail["busy"]=self.store.armoury_progress(actor)["busy"]
+                elif path==honour.DAILY:detail=self.store.daily(actor)
+                elif path==honour.LEADERS or honour.LEADER.fullmatch(path):
+                    key=honour.category(path)
+                    detail=self.store.leaderboard(actor,key) if key in honour.CATEGORIES else []
+                else:
+                    detail=self.store.circuit_extras(actor)
+                    detail["names"]=self.store.circuit_view(actor)["names"]
+        body,code=honour.render(summary,detail,seal,path,notice)
+        return self.page(path,"Hall of Honours",quarters.statusbar(summary,seal)+body,status if status!=200 else code,headers,private=True)
+
     def post(self,path,jar,origin,content_type,raw):
-        if not self.enabled or path not in AUTH_PATHS|quarters.ACTIONS.keys()|stables.ACTIONS.keys()|armoury.ACTIONS.keys()|yard.ACTIONS.keys()|tourney.ACTIONS.keys():
+        if not self.enabled or path not in AUTH_PATHS|quarters.ACTIONS.keys()|stables.ACTIONS.keys()|armoury.ACTIONS.keys()|yard.ACTIONS.keys()|tourney.ACTIONS.keys()|honour.ACTIONS.keys():
             return Reply(Response(405,"text/plain; charset=utf-8",b"Action unavailable"))
         if origin!=self.origin or content_type!="application/x-www-form-urlencoded" or len(raw)>4096:
             return Reply(Response(403,"text/plain; charset=utf-8",b"Request refused"))
@@ -251,7 +273,7 @@ class Gates:
             values=parse_qs(raw.decode("utf-8",errors="strict"),strict_parsing=True,keep_blank_values=True,max_num_fields=10)
             if any(len(v)!=1 for v in values.values()):raise ValueError()
             v={k:items[0] for k,items in values.items()}
-            expected=tourney.ACTIONS.get(path) or yard.ACTIONS.get(path) or armoury.ACTIONS.get(path) or stables.ACTIONS.get(path) or quarters.ACTIONS.get(path) or {"/login":{"seal","player_id","password"},"/register":{"seal","token","player_id","password","confirm"},
+            expected=honour.ACTIONS.get(path) or tourney.ACTIONS.get(path) or yard.ACTIONS.get(path) or armoury.ACTIONS.get(path) or stables.ACTIONS.get(path) or quarters.ACTIONS.get(path) or {"/login":{"seal","player_id","password"},"/register":{"seal","token","player_id","password","confirm"},
                 "/recover":{"seal","player_id"},"/reset":{"seal","token","password","confirm"},"/logout":{"seal"},"/link-web":{"seal","token","player_id","password","confirm"},"/link-discord":{"seal","password"}}[path]
             if set(v)!=expected:raise ValueError()
         except (UnicodeError,ValueError):
@@ -259,6 +281,18 @@ class Gates:
         seal=jar.get(CSRF,"")
         if not TOKEN.fullmatch(seal) or not TOKEN.fullmatch(v["seal"]) or not compare_digest(seal,v["seal"]):
             return Reply(Response(403,"text/plain; charset=utf-8",b"Invalid registry seal"))
+        if path in honour.ACTIONS:
+            account=self.store.session_account(jar.get(SESSION,""))
+            if not account:return self.redirect("/login")
+            fallback=honour.DAILY if path.endswith("/claim") else honour.TITLES
+            if not self.play_throttle.allow(str(account.id)):
+                return self.honour_page(jar,fallback,"Too many requests. Try again in five minutes.",429)
+            try:
+                with self.store.web_actor(jar.get(SESSION,"")) as actor:
+                    destination=honour.execute(self.store,actor,path,v)
+            except IdentityError:return self.redirect("/login")
+            except ValueError as exc:return self.honour_page(jar,fallback,str(exc),400)
+            return self.redirect(destination)
         if path in tourney.ACTIONS:
             account=self.store.session_account(jar.get(SESSION,""))
             if not account:return self.redirect("/login")

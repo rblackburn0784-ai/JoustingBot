@@ -7,8 +7,9 @@ from PIL import Image
 from services.asset_distribution import safe_path
 from services.asset_health import BASE
 from services.arenas import ARENAS
+from services.banner_art import BANNER_FILES
 
-VERSION="2.9.9h"
+VERSION="2.9.9i"
 ROOT=Path(__file__).resolve().parent
 NAV=(("/", "The Lists"),("/knight","Knight"),("/stable","Stables"),
      ("/armoury","Armoury"),("/arenas","Arenas"),("/training","Training"),
@@ -21,6 +22,7 @@ ART={
     "infirmary":"assets/ui/injury_ward.png",
     "tournament":"assets/ui/tournament.png",
     "trophies":"assets/ui/trophy_cabinet.png",
+    **{"banner-"+k:"assets/title_banners/"+filename for k,filename in BANNER_FILES.items()},
     **{"horse-"+c:"assets/ui/horse_"+c+".png" for c in COATS},
     **{"arena-"+k:"assets/jousting/arenas/"+k+".png" for k in ARENAS},
 }
@@ -95,7 +97,7 @@ def layout(path,title,body,*,private=False):
 <a class="access" href="{entrance}">{entrance_label} <span aria-hidden="true">›</span></a></div>
 {navigation}</header>
 <main id="main" class="wrap">{body}</main>
-<footer><div><strong>The Grand Lists</strong><span>Honour • Skill • Glory</span></div><p>v{VERSION} · Tournament Hall · Private QA</p><a href="{account_link}">Account access</a></footer>
+<footer><div><strong>The Grand Lists</strong><span>Honour • Skill • Glory</span></div><p>v{VERSION} · Hall of Honours · Private QA</p><a href="{account_link}">Account access</a></footer>
 </body></html>''').encode("utf-8")
 
 def hero(title,kicker,key,copy):
@@ -106,7 +108,7 @@ def tile(href,key,num,title,desc):
 
 def home():
     return layout("/","Welcome",hero("Ride for honour.\nFight for glory.","A MEDIEVAL JOUSTING REALM","hero","Forge your knight, raise your standard and ride into the Grand Lists.")+
-        '''<section class="notice" aria-label="Development status"><span class="seal" aria-hidden="true">✦</span><div><strong>By decree of the Crown</strong><p>Explore the realm and its knightly orders. Access is by private invitation when enabled; private QA riders can manage their knight and joust; tournaments and Noble Houses are available; honours are still being prepared.</p></div><a href="/register">Invitation access ›</a></section>
+        '''<section class="notice" aria-label="Development status"><span class="seal" aria-hidden="true">✦</span><div><strong>By decree of the Crown</strong><p>Explore the realm and its knightly orders. Access is by private invitation when enabled; private QA riders can manage their knight and joust; tournaments, Noble Houses and honours are available.</p></div><a href="/register">Invitation access ›</a></section>
 <section class="realm"><div class="section-heading"><p class="eyebrow">DISCOVER THE REALM</p><h2>Choose your path</h2><p>Explore the halls, stables and arenas that will form your adventure.</p></div><div class="grid">'''+
         "".join(tile(*t) for t in TILES)+'''</div></section>
 <section class="pledge"><h2>One knight. One career.</h2><p>Standalone website accounts are invitation-only, with optional Discord linking and shared progress. No email required.</p><a class="secondary" href="/login">Enter the registry ›</a></section>''')
@@ -145,8 +147,9 @@ def load_art(root=BASE,*,strict=False):
                 if src.format!="PNG" or not 0<src.width<=8192 or not 0<src.height<=8192:
                     raise ValueError("Invalid illustration")
                 src.load()
-                picture=src.convert("RGB")
-                picture.thumbnail((1280,720),Image.Resampling.LANCZOS)
+                is_banner=key.startswith("banner-")
+                picture=src.convert("RGBA" if is_banner else "RGB")
+                picture.thumbnail((420,630) if is_banner else (1280,720),Image.Resampling.LANCZOS)
                 buf=BytesIO()
                 picture.save(buf,format="WEBP",quality=84,method=4)
             data=buf.getvalue()

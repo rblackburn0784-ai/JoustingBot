@@ -1,3 +1,9 @@
+## v2.9.9i — The Hall of Honours
+
+All 30 original title banners, eight tournament trophies, daily renown, House missions, lifetime rankings, arena champions and Royal Herald chronicle. Shared verified progress and immutable cinematic snapshots. Schema 6 unchanged.
+
+---
+
 ## v2.9.9h — Tournament Hall & Noble Houses
 
 Shared royal tournament registration, knockout brackets and league fixtures, administrator marshal controls, Noble Houses, verified seasonal standings and champions hall. See [Tournament Hall](docs/website-v299h.md).
