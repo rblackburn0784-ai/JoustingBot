@@ -32,7 +32,7 @@ def confirmation(seal,path,values,label,disabled=False):
     return '<details><summary>'+esc(label)+'</summary>'+form(seal,path,{**values,"confirm":"yes"},"Confirm "+label.lower(),disabled)+'</details>'
 
 def render(d,seal,path,notice=""):
-    toolbar='<section class="stable-toolbar">'+"".join(f'<a class="secondary" href="{p}">{n}</a>' for p,n in ((PATH,"Council"),(PLAYERS,"Players"),(INVITES,"Invitations"),(RESETS,"Recovery"),(AUDIT,"Audit"),(DIAG,"Diagnostics"),("/hall/tournaments","Marshal")))+'</section>'
+    toolbar='<section class="stable-toolbar">'+"".join(f'<a class="secondary" href="{p}">{n}</a>' for p,n in (("/hall","Great Hall"),(PATH,"Council"),(PLAYERS,"Players"),(INVITES,"Invitations"),(RESETS,"Recovery"),(AUDIT,"Audit"),(DIAG,"Diagnostics"),("/hall/tournaments","Marshal")))+'</section>'
     message=f'<p class="decree" role="status">{esc(notice)}</p>' if notice else ""
     def page(title,copy,body):return heading(title,copy)+toolbar+message+body
     if path==PLAYERS or CURSOR.fullmatch(path):
@@ -57,7 +57,7 @@ def render(d,seal,path,notice=""):
     if path==RESETS:
         cards=[]
         for v in d:
-            cards.append(f'<article class="parchment knight-panel"><h2>{esc(v["player_id"])}</h2><p>Requested {esc(v["requested"])} UTC</p><details><summary>Approve recovery</summary><p>Verify the requester independently through a trusted channel first. A player ID alone is not proof of identity.</p><form method="post" action="{RESETS}/decide">{hidden(seal)}<input type="hidden" name="request" value="{v["id"]}"><input type="hidden" name="decision" value="approve"><input type="hidden" name="confirm" value="yes"><label><input type="checkbox" name="verified" value="yes" required> I have independently verified this player\'s identity.</label><button class="royal-button">Issue 30-minute recovery seal</button></form></details>'+confirmation(seal,RESETS+"/decide",{"request":v["id"],"decision":"deny","verified":"no"},"Deny recovery")+'</article>')
+            cards.append(f'<article class="parchment knight-panel"><h2>{esc(v["player_id"])}</h2><p>Requested {esc(v["requested"])} UTC</p><details><summary>Approve recovery</summary><p>Verify the requester independently through a trusted channel first. A player ID alone is not proof of identity.</p><form method="post" action="{RESETS}/decide">{hidden(seal)}<input type="hidden" name="request" value="{v["id"]}"><input type="hidden" name="decision" value="approve"><input type="hidden" name="confirm" value="yes"><label><input type="checkbox" name="verified" value="yes" required> I have independently verified the identity of this player.</label><button class="royal-button">Issue 30-minute recovery seal</button></form></details>'+confirmation(seal,RESETS+"/decide",{"request":v["id"],"decision":"deny","verified":"no"},"Deny recovery")+'</article>')
         return page("Recovery petitions","Latest 20 pending requests. No email or automatic reset.",'<div class="gear-grid">'+("".join(cards) or '<p>No pending recovery requests.</p>')+'</div>')
     if path==AUDIT:
         return page("Royal audit","Latest 20 administrative events; no bearer tokens or passwords.",'<section class="parchment knight-panel">'+table(("UTC time","Actor account","Action","Subject account"),[(a["at"],a["actor"] if a["actor"] is not None else "System",a["action"].replace("_"," "),a["subject"] if a["subject"] is not None else "—") for a in d])+'</section>')

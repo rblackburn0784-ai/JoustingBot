@@ -13,6 +13,7 @@ from web_preview import royal_armoury as armoury
 from web_preview import training_yard as yard
 from web_preview import tournament_hall as tourney
 from web_preview import hall_of_honours as honour
+from web_preview import royal_council as council
 from uuid import uuid4
 
 def check_images(page,label,path):
@@ -86,6 +87,11 @@ def main():
         body,status=honour.render({"name":profile["name"]},data,seal,real)
         assert status==200
         preview.routes[path]=Response(200,"text/html; charset=utf-8",layout(path,"Honours acceptance",statusbar({"name":profile["name"],"gold":125,"xp":27,"injuries":0},seal)+body,private=True))
+    player={"id":1,"player_id":"acceptance_rider","discord_id":None,"role":"player","status":"active","knight":"Sir Acceptance","gold":125,"xp":27}
+    council_data={"overview":{"accounts":4,"knights":3,"matches":12,"suspended":1,"pending_resets":1},"metrics":{"sessions":2,"recent_matches":4,"gold":125,"xp":27,"modes":{"training":5,"competitive":7},"blocked":[]}}
+    for path,real,data in (("/visual/council",council.PATH,council_data),("/visual/players",council.PLAYERS,[player]),("/visual/player",council.PLAYERS+"/1",player),("/visual/invites",council.INVITES,[{"ref":str(uuid4()),"recipient":"Acceptance tester","expires":"2026-12-18","state":"open"}]),("/visual/recovery",council.RESETS,[{"id":1,"player_id":"acceptance_rider","requested":"2026-12-11"}]),("/visual/audit",council.AUDIT,[{"at":"2026-12-11","actor":1,"action":"invite_issued","subject":None}]),("/visual/diagnostics",council.DIAG,{"schema":6,"art_present":126,"art_expected":126,"art_invalid":0})):
+        body=council.render(data,seal,real)
+        preview.routes[path]=Response(200,"text/html; charset=utf-8",layout(path,"Council acceptance",body,private=True))
     server=make_server(0,preview,host="127.0.0.1")
     thread=Thread(target=server.serve_forever,daemon=True);thread.start()
     base=f"http://127.0.0.1:{server.server_port}"
@@ -117,7 +123,7 @@ def main():
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,path)
                     assert page.locator("[data-allocation]").count()==1
                     page.screenshot(path=str(output/(label+"-"+path.rsplit("/",1)[1]+".png")),full_page=True)
-                for path in ("/visual/stable","/visual/mount","/visual/new-mount","/visual/armoury","/visual/merchant","/visual/lances","/visual/tack","/visual/purchase","/visual/presets","/visual/yard","/visual/challenges","/visual/drills","/visual/infirmary","/visual/tournament","/visual/houses","/visual/house-roster","/visual/circuit","/visual/champions","/visual/create-event","/visual/honours","/visual/standards","/visual/trophies","/visual/daily","/visual/missions","/visual/rankings","/visual/arena-champions","/visual/chronicle"):
+                for path in ("/visual/stable","/visual/mount","/visual/new-mount","/visual/armoury","/visual/merchant","/visual/lances","/visual/tack","/visual/purchase","/visual/presets","/visual/yard","/visual/challenges","/visual/drills","/visual/infirmary","/visual/tournament","/visual/houses","/visual/house-roster","/visual/circuit","/visual/champions","/visual/create-event","/visual/honours","/visual/standards","/visual/trophies","/visual/daily","/visual/missions","/visual/rankings","/visual/arena-champions","/visual/chronicle","/visual/council","/visual/players","/visual/player","/visual/invites","/visual/recovery","/visual/audit","/visual/diagnostics"):
                     assert page.goto(base+path).status==200
                     check_images(page,label,path)
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,path)

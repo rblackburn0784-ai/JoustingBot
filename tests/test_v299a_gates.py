@@ -637,6 +637,70 @@ class GatesTests(unittest.TestCase):
         self.store.logout(self.jar[SESSION])
         self.assertEqual(self.post("/hall/honours/equip",title="none")[0],303)
 
+    def test_council_player_denial_and_session_recheck(self):
+        player=self.yard_player("council_player")
+        self.request("GET","/login")
+        self.assertEqual(self.request("GET","/hall/council")[0],303)
+        self.assertEqual(self.post("/login",player_id="council_player",password=PW)[0],303)
+        for path in ("","/players","/invitations","/recovery","/audit","/diagnostics","/players/"+str(self.admin)):
+            self.assertEqual(self.request("GET","/hall/council"+path)[0],403)
+        self.assertNotIn(b"Royal Council",self.request("GET","/hall")[2])
+        self.assertEqual(self.post("/hall/council/invitations/issue",recipient="Forged",confirm="yes")[0],403)
+        self.assertEqual(self.post("/hall/council/players/access",target=self.admin,action="suspend",confirm="yes")[0],403)
+        self.jar={}
+        self.tournament_admin_login()
+        self.assertIn(b"Royal Council",self.request("GET","/hall")[2])
+        self.assertEqual(self.request("GET","/hall/council")[0],200)
+        self.assertIn(b"council_player",self.request("GET","/hall/council/players")[2])
+        self.assertEqual(self.post("/hall/council/players/access",target=self.admin,action="suspend",confirm="yes")[0],400)
+        token=self.jar[SESSION]
+        with self.store.web_actor(token) as actor:
+            self.store.logout(token)
+            with self.assertRaises(IdentityError):self.store.set_suspended(actor,player,True)
+        self.assertEqual(self.store.inspect_player(self.admin,player)["status"],"active")
+        self.assertEqual(self.request("GET","/hall/council")[0],303)
+
+    def test_council_invitation_receipt_and_revocation(self):
+        import re
+        self.tournament_admin_login()
+        self.assertEqual(self.request("POST","/hall/council/invitations/issue",{"seal":self.jar[CSRF],"recipient":"QA","confirm":"yes"},origin="https://evil.test")[0],403)
+        status,headers,body=self.post("/hall/council/invitations/issue",recipient="Private tester",confirm="yes")
+        self.assertEqual(status,200);self.assertEqual(headers["Cache-Control"],"no-store")
+        raw=re.search(rb"/register#([A-Za-z0-9_-]{43})",body)[1].decode()
+        ledger=self.request("GET","/hall/council/invitations")[2]
+        self.assertIn(b"Private tester",ledger);self.assertNotIn(raw.encode(),ledger)
+        ref=self.store.admin_invites(self.admin)[0]["ref"]
+        self.assertEqual(self.post("/hall/council/invitations/revoke",reference=ref,confirm="yes")[0],303)
+        with self.assertRaises(IdentityError):self.store.redeem_invite(raw,"revoked_tester",PW)
+        audit=self.request("GET","/hall/council/audit")[2]
+        self.assertNotIn(raw.encode(),audit)
+        self.assertIn(b"invite revoked",audit)
+
+    def test_council_recovery_and_suspension(self):
+        import re
+        player=self.yard_player("recovery_rider")
+        session=self.store.login("recovery_rider",PW)
+        rid=self.store.request_reset(player)
+        self.tournament_admin_login()
+        self.assertIn(b"recovery_rider",self.request("GET","/hall/council/recovery")[2])
+        values={"request":rid,"decision":"approve","verified":"no","confirm":"yes"}
+        self.assertEqual(self.post("/hall/council/recovery/decide",**values)[0],400)
+        status,headers,body=self.post("/hall/council/recovery/decide",**{**values,"verified":"yes"})
+        self.assertEqual(status,200);self.assertEqual(headers["Cache-Control"],"no-store")
+        raw=re.search(rb"/reset#([A-Za-z0-9_-]{43})",body)[1].decode()
+        self.assertNotIn(raw.encode(),self.request("GET","/hall/council/audit")[2])
+        self.assertEqual(self.post("/hall/council/recovery/decide",**{**values,"verified":"yes"})[0],400)
+        self.store.redeem_reset(raw,"replacement acceptance phrase")
+        self.assertIsNone(self.store.session_account(session))
+        fresh=self.store.login("recovery_rider","replacement acceptance phrase")
+        self.assertEqual(self.post("/hall/council/players/access",target=player,action="suspend",confirm="yes")[0],303)
+        self.assertIsNone(self.store.session_account(fresh))
+        self.assertEqual(self.store.inspect_player(self.admin,player)["status"],"suspended")
+        self.assertEqual(self.post("/hall/council/players/access",target=player,action="reactivate",confirm="yes")[0],303)
+        self.assertEqual(self.store.inspect_player(self.admin,player)["status"],"active")
+        self.assertIsNotNone(self.store.knight_id(player))
+        self.assertEqual(self.request("GET","/hall/council/diagnostics")[0],200)
+
 
 class IngressTests(unittest.TestCase):
     def test_default_listener_accepts_ipv4_and_ipv6(self):
@@ -654,7 +718,7 @@ class IngressTests(unittest.TestCase):
                         conn.request("GET","/healthz")
                         response=conn.getresponse()
                         self.assertEqual(response.status,200)
-                        self.assertIn(b"2.9.9i",response.read())
+                        self.assertIn(b"2.9.9j",response.read())
                     finally:conn.close()
         finally:
             server.shutdown();server.server_close();thread.join()
