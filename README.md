@@ -1,3 +1,9 @@
+## v2.9.9g — The Cinematic Jousting Experience
+
+Original sprite art and scorecards in a private browser replay theatre with pause, chapter navigation, reduced motion and recorded scoreboard. See [Cinematic Jousting](docs/website-v299g.md).
+
+---
+
 ## v2.9.9f — The Training Yard
 
 Playable private web jousting, 12 NPCs and six arenas, cross-interface challenges, private tactical locking, match chronicle, drills and infirmary. Existing schema and combat engine preserved. See [Training Yard](docs/website-v299f.md).

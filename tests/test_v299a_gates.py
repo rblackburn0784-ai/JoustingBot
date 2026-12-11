@@ -460,6 +460,42 @@ class GatesTests(unittest.TestCase):
         self.store.logout(self.jar[SESSION])
         self.assertEqual(self.request("GET",receipt)[0],303)
 
+    def test_cinematic_media_participant_authorization(self):
+        from services.tactics import TacticPlan
+        from web_preview.cinematic import MediaCache,RenderBusy
+        from unittest.mock import Mock
+        actor=self.yard_player("cinema_rider")
+        other=self.yard_player("cinema_stranger")
+        journal=self.store.train(actor,"osric","royal_lists",TacticPlan())
+        match="/hall/training/match/"+journal["id"]
+        media=match+"/media/intro"
+        renderer=Mock(return_value=("image/png",b"fixture"))
+        self.app.cinematic_cache=MediaCache(renderer)
+        self.assertEqual(self.request("GET",media)[0],401)
+        self.request("GET","/login")
+        self.assertEqual(self.post("/login",player_id="cinema_rider",password=PW)[0],303)
+        self.assertIn(b"data-cinematic",self.request("GET",match)[2])
+        status,headers,body=self.request("GET",media)
+        self.assertEqual((status,body),(200,b"fixture"))
+        self.assertEqual(headers["Cache-Control"],"private, no-store")
+        self.assertEqual(self.request("GET",media)[0],200)
+        self.assertEqual(renderer.call_count,1)
+        self.assertEqual(self.request("GET",match+"/media/../../intro")[0],404)
+        self.assertEqual(self.request("POST",media,{})[0],405)
+        self.jar={}
+        self.request("GET","/login")
+        self.assertEqual(self.post("/login",player_id="cinema_stranger",password=PW)[0],303)
+        self.assertEqual(self.request("GET",media)[0],404)
+        self.assertEqual(renderer.call_count,1)
+        self.assertEqual(self.store.profile(actor)["xp"],3)
+        self.assertEqual(self.store.profile(other)["xp"],0)
+        self.jar={}
+        self.request("GET","/login")
+        self.assertEqual(self.post("/login",player_id="cinema_rider",password=PW)[0],303)
+        self.store.logout(self.jar[SESSION])
+        self.assertEqual(self.request("GET",media)[0],401)
+        self.assertEqual(renderer.call_count,1)
+
 
 class IngressTests(unittest.TestCase):
     def test_default_listener_accepts_ipv4_and_ipv6(self):
@@ -477,7 +513,7 @@ class IngressTests(unittest.TestCase):
                         conn.request("GET","/healthz")
                         response=conn.getresponse()
                         self.assertEqual(response.status,200)
-                        self.assertIn(b"2.9.9f",response.read())
+                        self.assertIn(b"2.9.9g",response.read())
                     finally:conn.close()
         finally:
             server.shutdown();server.server_close();thread.join()
