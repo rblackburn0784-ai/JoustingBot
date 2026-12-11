@@ -126,3 +126,31 @@ nav a[aria-current=page]{background:linear-gradient(#773429,#4c211c);border-bott
 .council-secret{padding:1rem;background:#33271e;color:#f4dfb6;border:2px solid #a27b44;overflow-wrap:anywhere;user-select:all}.council-secret code{white-space:normal;font-size:.9rem}
 .knight-panel details form label:has(input[type=checkbox]){display:flex;align-items:flex-start;gap:.5rem}.knight-panel details input[type=checkbox]{width:auto;min-width:16px;margin:.3rem 0}
 @media(max-width:760px){.council-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* v2.9.9k — the living medieval realm. No remote fonts or scripts. */
+:root{--gold:#d6b06e;--serif:Georgia,"Times New Roman",serif}
+body{background:radial-gradient(ellipse at top,#38291e 0,#211a17 48%,#110f0e 100%)}
+.wrap{padding-top:1rem}.masthead{background:linear-gradient(#302219,#191411);border-bottom:3px double #98744b}
+.topbar{padding-block:.7rem}.brand strong{letter-spacing:.035em}.brand small{letter-spacing:.14em}
+.rider-status{margin-bottom:1.1rem;top:0;border-width:2px;min-width:0}.status-line{gap:.45rem 1rem;padding:.45rem .8rem}.status-line strong{max-width:100%;font-size:1.05rem}
+.rider-status .chamber-nav{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#ad8952 #261c16;max-width:100%;padding:.15rem .35rem}
+.chamber-nav a{flex:0 0 auto;white-space:nowrap;min-height:44px;display:flex;align-items:center}.chamber-nav a[aria-current]{border-bottom-color:#edc88c;color:#ffdfa7;background:#593d27}
+.realm-welcome{position:relative;isolation:isolate;min-height:clamp(220px,32vw,410px);border:4px double #b18a4f;display:flex;align-items:flex-end;overflow:hidden}
+.realm-welcome>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}.realm-welcome:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#18110de8,#18110d22),linear-gradient(0deg,#18110de5,transparent 75%)}
+.realm-welcome>div{padding:clamp(1rem,4vw,3rem);max-width:100%}.realm-welcome h1{font-size:clamp(2.4rem,5vw,4.4rem);color:#fae5bd}.realm-welcome p{color:#f0d6b0;overflow-wrap:anywhere}
+.realm-entrances{margin-top:1.6rem}.realm-entrances h2{color:#edcf9e;text-align:center}.entrance-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
+.entrance-card{display:flex;flex-direction:column;min-width:0;overflow:hidden;border:3px double #a27b44;background:linear-gradient(#3a2b21,#211916);color:#f4dfb6;box-shadow:0 5px 14px #0005}
+.entrance-card img{aspect-ratio:16/9;width:100%;height:auto;object-fit:cover;transition:filter .2s}.entrance-card:hover img{filter:brightness(1.13)}.entrance-card:hover{text-decoration:none;border-color:#efd29b}
+.entrance-card>div{display:flex;flex-direction:column;flex:1;padding:.9rem 1rem}.entrance-card h3{color:#f3d7a3;margin:0 0 .4rem}.entrance-card p{color:#d3bfa3;margin:0 0 .7rem;font-size:.9rem}.entrance-card span{color:#e7c184;font-weight:bold;margin-top:auto;font-size:.85rem}
+.knight-heading{min-height:clamp(190px,26vw,330px);border-width:4px;box-shadow:0 4px 12px #0005}.knight-heading>div{padding:clamp(1rem,3vw,2rem)}.knight-heading h1{font-size:clamp(2rem,4.4vw,3.6rem)}
+.parchment.knight-panel,.parchment.gear-item,.parchment.honour-card{box-shadow:inset 0 0 24px #835c3225,0 4px 10px #0004;border-color:#a27b44}
+.knight-panel h2{font-size:clamp(1.4rem,2.2vw,1.75rem)}.career-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.gear-glyph{width:48px;height:48px;flex-shrink:0;color:#d6b06e}.equipment-tokens{display:grid;gap:.5rem}.equipment-token{display:flex;align-items:center;gap:.7rem;padding:.6rem;border:2px solid #99744a;background:linear-gradient(110deg,#463025,#28201a);color:#f1d7ac;min-width:0}
+.equipment-token>span:nth-child(2){flex:1;min-width:0}.equipment-token small,.equipment-token strong{display:block;overflow-wrap:anywhere}.equipment-token small{font-size:.75rem;color:#cdb18a}.equipment-token strong{font-size:.92rem}.equipment-token:hover{text-decoration:none;border-color:#e3bc77}
+.equipment-emblem{background:radial-gradient(#61472e,#292018);border:2px double #a27b44;height:90px;display:grid;place-items:center;margin-bottom:.8rem}.equipment-emblem .gear-glyph{width:64px;height:64px}
+.gear-slots .gear-glyph{width:46px;height:46px}.realm-audio{border:3px double #a27b44;padding:1rem;margin-top:1rem;background:#2a2019}.realm-audio audio{width:min(100%,480px)}
+.bracket-round h3{border-bottom:2px double #a27b44;padding-bottom:.4rem}.bracket-card{border-width:2px}.bracket-rider.advances{border-left:3px solid #edc88c}.stable-toolbar a,.royal-button,.equipment-token,.entrance-card{min-height:44px}.royal-button:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #b77539;outline-offset:3px}
+@media(max-width:900px){.entrance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.rider-status{position:sticky;top:0;z-index:6}.status-line{gap:.25rem .7rem;padding:.4rem .55rem}.status-line strong{flex:1 1 100%;font-size:1rem}.status-line span{font-size:.76rem}.status-line button{font-size:.75rem;padding:.2rem .45rem;min-height:30px}.status-line form{margin-left:auto}.rider-status .chamber-nav a{min-height:44px}.knight-heading{min-height:195px}.realm-welcome{min-height:245px}}
+@media(max-width:450px){.entrance-grid{gap:.6rem}.entrance-card>div{padding:.65rem}.entrance-card h3{font-size:1.15rem}.entrance-card p{font-size:.8rem}.entrance-card span{font-size:.75rem}.realm-welcome h1{font-size:2.3rem}.gear-glyph{width:36px;height:36px}.equipment-emblem .gear-glyph{width:58px;height:58px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}

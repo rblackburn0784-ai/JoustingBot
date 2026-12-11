@@ -701,6 +701,24 @@ class GatesTests(unittest.TestCase):
         self.assertIsNotNone(self.store.knight_id(player))
         self.assertEqual(self.request("GET","/hall/council/diagnostics")[0],200)
 
+    def test_immersive_hall_and_loadout_navigation(self):
+        player=self.yard_player("realm_rider")
+        self.request("GET","/login")
+        self.assertEqual(self.post("/login",player_id="realm_rider",password=PW)[0],303)
+        status,_,body=self.request("GET","/hall")
+        self.assertEqual(status,200)
+        self.assertEqual(body.count(b'class="entrance-card"'),8)
+        self.assertIn(b'href="/hall/training/infirmary"',body)
+        self.assertNotIn(b'href="/hall/council"',body)
+        self.assertNotIn(b"<audio",body)
+        self.assertIn(b'href="/hall" aria-current="page"',body)
+        knight=self.request("GET","/hall/knight")[2]
+        self.assertIn(b'class="equipment-token"',knight)
+        self.assertIn(b'href="/hall/armoury/slot/lance"',knight)
+        self.assertIn(b'href="/hall/knight" aria-current="page"',knight)
+        self.assertEqual(self.request("GET","/audio/realm.mp3")[0],404)
+        self.assertEqual(self.store.profile(player)["gold"],0)
+
 
 class IngressTests(unittest.TestCase):
     def test_default_listener_accepts_ipv4_and_ipv6(self):
@@ -718,7 +736,7 @@ class IngressTests(unittest.TestCase):
                         conn.request("GET","/healthz")
                         response=conn.getresponse()
                         self.assertEqual(response.status,200)
-                        self.assertIn(b"2.9.9j",response.read())
+                        self.assertIn(b"2.9.9k",response.read())
                     finally:conn.close()
         finally:
             server.shutdown();server.server_close();thread.join()

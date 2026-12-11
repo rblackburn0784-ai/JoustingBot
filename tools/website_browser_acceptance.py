@@ -15,6 +15,8 @@ from web_preview import tournament_hall as tourney
 from web_preview import hall_of_honours as honour
 from web_preview import royal_council as council
 from uuid import uuid4
+from types import SimpleNamespace
+from web_preview import realm
 
 def check_images(page,label,path):
     # Poll locator evaluation from Python, not wait_for_function's string eval.
@@ -92,6 +94,11 @@ def main():
     for path,real,data in (("/visual/council",council.PATH,council_data),("/visual/players",council.PLAYERS,[player]),("/visual/player",council.PLAYERS+"/1",player),("/visual/invites",council.INVITES,[{"ref":str(uuid4()),"recipient":"Acceptance tester","expires":"2026-12-18","state":"open"}]),("/visual/recovery",council.RESETS,[{"id":1,"player_id":"acceptance_rider","requested":"2026-12-11"}]),("/visual/audit",council.AUDIT,[{"at":"2026-12-11","actor":1,"action":"invite_issued","subject":None}]),("/visual/diagnostics",council.DIAG,{"schema":6,"art_present":126,"art_expected":126,"art_invalid":0})):
         body=council.render(data,seal,real)
         preview.routes[path]=Response(200,"text/html; charset=utf-8",layout(path,"Council acceptance",body,private=True))
+    for role in ("player","admin"):
+        path="/visual/hall-"+role
+        status={"name":"Sir Acceptance","gold":125,"xp":27,"injuries":0}
+        body=statusbar(status,seal,path="/hall")+realm.hall(SimpleNamespace(role=role,player_id="acceptance"),status)
+        preview.routes[path]=Response(200,"text/html; charset=utf-8",layout(path,"Great Hall",body,private=True))
     server=make_server(0,preview,host="127.0.0.1")
     thread=Thread(target=server.serve_forever,daemon=True);thread.start()
     base=f"http://127.0.0.1:{server.server_port}"
@@ -123,7 +130,7 @@ def main():
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,path)
                     assert page.locator("[data-allocation]").count()==1
                     page.screenshot(path=str(output/(label+"-"+path.rsplit("/",1)[1]+".png")),full_page=True)
-                for path in ("/visual/stable","/visual/mount","/visual/new-mount","/visual/armoury","/visual/merchant","/visual/lances","/visual/tack","/visual/purchase","/visual/presets","/visual/yard","/visual/challenges","/visual/drills","/visual/infirmary","/visual/tournament","/visual/houses","/visual/house-roster","/visual/circuit","/visual/champions","/visual/create-event","/visual/honours","/visual/standards","/visual/trophies","/visual/daily","/visual/missions","/visual/rankings","/visual/arena-champions","/visual/chronicle","/visual/council","/visual/players","/visual/player","/visual/invites","/visual/recovery","/visual/audit","/visual/diagnostics"):
+                for path in ("/visual/stable","/visual/mount","/visual/new-mount","/visual/armoury","/visual/merchant","/visual/lances","/visual/tack","/visual/purchase","/visual/presets","/visual/yard","/visual/challenges","/visual/drills","/visual/infirmary","/visual/tournament","/visual/houses","/visual/house-roster","/visual/circuit","/visual/champions","/visual/create-event","/visual/honours","/visual/standards","/visual/trophies","/visual/daily","/visual/missions","/visual/rankings","/visual/arena-champions","/visual/chronicle","/visual/council","/visual/players","/visual/player","/visual/invites","/visual/recovery","/visual/audit","/visual/diagnostics","/visual/hall-player","/visual/hall-admin"):
                     assert page.goto(base+path).status==200
                     check_images(page,label,path)
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,path)

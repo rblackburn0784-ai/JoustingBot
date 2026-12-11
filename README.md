@@ -1,3 +1,9 @@
+## v2.9.9k — Medieval Immersion & Visual Polish
+
+Illustrated Great Hall, active chamber navigation, visual loadout cards, compact medieval layouts and optional local soundtrack foundation. No gameplay changes.
+
+---
+
 ## v2.9.9j — Royal Administration
 
 Restricted Royal Council, player inspection, single-use invitation and verified recovery receipts, suspension/reactivation, token revocation, audit and operational diagnostics. Schema 6 unchanged. No destructive or public-release controls.
