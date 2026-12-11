@@ -18,6 +18,7 @@ from web_preview import knight_quarters as quarters
 from web_preview import royal_stables as stables
 from web_preview import royal_armoury as armoury
 from web_preview import training_yard as yard
+from web_preview import cinematic
 from services.account_security import new_token,canonical_player_id
 
 SESSION="__Host-lists_session"
@@ -79,6 +80,7 @@ class Gates:
         self.preview=preview;self.store=store;self.origin=origin_check(origin);self.enabled=enabled
         self.throttle=Throttle()
         self.play_throttle=Throttle()
+        self.cinematic_cache=cinematic.MediaCache()
 
     def page(self,path,title,body,status=200,headers=(),*,private=False):
         return Reply(Response(status,"text/html; charset=utf-8",layout(path,title,body,private=private)),headers)
@@ -123,6 +125,7 @@ class Gates:
         return self.page(path,title,panel(title,copy,body),status,headers)
 
     def get(self,path,jar):
+        if match:=cinematic.MEDIA.fullmatch(path):return self.cinematic_media(jar,match[1],match[2])
         protected=path in PROTECTED or stables.protected(path) or armoury.protected(path) or yard.protected(path)
         if not self.enabled or not (path in AUTH_PATHS or protected):
             if (path in AUTH_PATHS or protected) and not self.enabled:
@@ -187,6 +190,25 @@ class Gates:
             presets=self.store.presets(actor) if summary else {}
         body,code=armoury.render(profile,state,presets,seal,path,notice)
         return self.page(path,"Royal Armoury",quarters.statusbar(summary,seal)+body,status if status!=200 else code,headers,private=True)
+
+    def cinematic_media(self,jar,mid,part):
+        # Authorize every request, even when the media cache is warm.
+        if not self.enabled:return Reply(Response(503,"text/plain",b"Unavailable"))
+        try:
+            with self.store.web_actor(jar.get(SESSION,"")) as actor:
+                journal=self.store.replay(actor,mid)
+        except IdentityError:return Reply(Response(401,"text/plain",b"Sign in required"))
+        except ValueError:return Reply(Response(404,"text/plain",b"Media unavailable"))
+        try:
+            content,data=self.cinematic_cache.get(journal,part)
+        except cinematic.RenderBusy:return Reply(Response(503,"text/plain",b"Renderer busy"),(("Retry-After","3"),))
+        except (ValueError,KeyError,TypeError,OSError):return Reply(Response(404,"text/plain",b"Media unavailable"))
+        # Recheck authorization after a potentially long render.
+        try:
+            with self.store.web_actor(jar.get(SESSION,"")) as actor:
+                self.store.replay(actor,mid)
+        except (IdentityError,ValueError):return Reply(Response(401,"text/plain",b"Sign in required"))
+        return Reply(Response(200,content,data,"private, no-store"))
 
     def yard_page(self,jar,path=yard.PATH,notice="",status=200):
         seal,headers=self.seal(jar)

@@ -15,7 +15,7 @@ class GatesHandler(Handler):
         try:
             app=self.server.gates
             if self.path=="/healthz" and not post:
-                self.deliver(Reply(Response(200,"application/json",json.dumps({"status":"ok","version":"2.9.9f","gameplay":bool(getattr(app,"enabled",False)),"invitation_only":True}).encode())),head);return
+                self.deliver(Reply(Response(200,"application/json",json.dumps({"status":"ok","version":"2.9.9g","gameplay":bool(getattr(app,"enabled",False)),"invitation_only":True}).encode())),head);return
             if self.headers.get("Host")!=app.origin.removeprefix("https://"):
                 self.deliver(Reply(Response(403,"text/plain",b"Unknown host")),head);return
             jar=cookies(self.headers.get("Cookie"))
@@ -26,7 +26,7 @@ class GatesHandler(Handler):
                 if not raw.isascii() or not raw.isdigit() or len(raw)>4 or int(raw)>4096:
                     self.deliver(Reply(Response(413,"text/plain",b"Request too large")));return
                 reply=app.post(self.path,jar,self.headers.get("Origin"),self.headers.get("Content-Type"),self.rfile.read(int(raw)))
-            elif self.path in ("/static/seal.js","/static/knight.js","/static/stable.js"):
+            elif self.path in ("/static/seal.js","/static/knight.js","/static/stable.js","/static/cinematic.js"):
                 from web_preview.site import ROOT
                 reply=Reply(Response(200,"text/javascript; charset=utf-8",(ROOT/self.path.rsplit("/",1)[1]).read_bytes(),"public, max-age=3600"))
             else:reply=app.get(self.path,jar)
@@ -93,5 +93,5 @@ def run(env,port):
     gates=Gates(Preview(strict=env.get("JOUST_REQUIRE_FULL_ART")=="true"),WebIdentity(dsn),origin,
         enabled=env.get("JOUST_WEB_ACCOUNTS_ENABLED")=="true")
     with make_server(port,gates) as server:
-        logging.info("Training Yard 2.9.9f listening on port %s; accounts=%s; private combat enabled",server.server_port,gates.enabled)
+        logging.info("Cinematic Jousting 2.9.9g listening on port %s; accounts=%s; private combat enabled",server.server_port,gates.enabled)
         server.serve_forever()

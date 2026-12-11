@@ -10,6 +10,7 @@ from services.shared_gameplay import GameplayError
 from web_preview.site import esc,image
 from web_preview.knight_quarters import TACTICS,hidden
 from web_preview.royal_stables import horse_id
+from web_preview.cinematic import player as cinematic_player
 
 PATH="/hall/training"
 CHALLENGES=PATH+"/challenges"
@@ -48,8 +49,7 @@ def arenas():
 
 def result(journal):
     a,b=journal["a"],journal["b"]
-    winner=journal["winner"]
-    title="Draw" if winner not in ("a","b") else journal[winner]["knight"]+" victorious"
+    title="Draw" if a["score"]==b["score"] else (a if a["score"]>b["score"] else b)["knight"]+" victorious"
     passes="".join(f'<article class="parchment knight-panel"><h3>Pass {p["pass_no"]} — {esc(p["category"].replace("_"," ").title())}</h3><p>{esc(p["result"])}</p><p>{esc(p.get("arena_line",""))}</p><p>{esc(p.get("gear_line",""))}</p><strong>{p["points_a"]} : {p["points_b"]}</strong><ul>{"".join("<li>"+esc(n)+"</li>" for n in p.get("notes",[]))}</ul></article>' for p in journal["passes"])
     wounds="".join(f'<li>{esc(KINDS.get(w["key"],(w["key"],))[0])} · {esc(w.get("severity",""))}</li>' for w in journal.get("injuries",[])) or "<li>No recorded injuries.</li>"
     return f'<section class="joust-score"><div><small>RED</small><h2>{esc(a["knight"])}</h2><strong>{a["score"]}</strong></div><div><small>BLUE</small><h2>{esc(b["knight"])}</h2><strong>{b["score"]}</strong></div></section><section class="parchment knight-panel"><h2>{esc(title)}</h2><p>{esc(journal["arena_name"])} · {"NPC training" if journal["mode"]=="training" else "Competitive joust"}</p><p>Recorded result. Viewing this chronicle never rerolls combat or grants rewards.</p><h3>Recorded wounds</h3><ul>{wounds}</ul></section>'+passes
@@ -65,7 +65,7 @@ def render(profile,state,seal,path,detail=None,notice=""):
         rows="".join(f'<li><a href="{PATH}/match/{m["id"]}">{esc(m["a"])} vs {esc(m["b"])} · {m["score_a"]}:{m["score_b"]}</a> — {esc(m["mode"])} · {esc(m["at"][:16].replace("T"," "))} UTC</li>' for m in state["history"])
         return page("Match chronicle","Your latest 30 recorded jousts.",'<section class="parchment knight-panel"><ul>'+ (rows or "<li>No recorded jousts.</li>")+'</ul></section>')
     if MATCH.fullmatch(path):
-        return page("The Herald's Verdict","Recorded pass-by-pass result.",result(detail),"arena-"+detail["arena_key"])
+        return page("The Herald's Verdict","Recorded pass-by-pass result.",cinematic_player(detail)+result(detail),"arena-"+detail["arena_key"])
     if RECEIPT.fullmatch(path):
         return page("Treatment receipt","The physician's record.",f'<section class="parchment knight-panel"><h2>{esc(detail["provider"])}</h2><p>{"Successful treatment" if detail["success"] else "Treatment failed"}. {detail["cost"]} gold spent.</p><p>Recovery reduced by {detail["hours_reduced"]:.1f} hours. Balance after treatment: {detail["gold"]} gold.</p><p>Recovery: {esc(detail["recovers_at"][:16].replace("T"," "))} UTC.</p><p>{"Support granted for the next eligible competitive match within 24 hours." if detail["support_ready"] else "No support granted."}</p></section>',"infirmary")
     if DRILL_RESULT.fullmatch(path):
