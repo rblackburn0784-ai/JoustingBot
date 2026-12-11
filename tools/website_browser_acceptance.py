@@ -92,6 +92,7 @@ def main():
                 # Inspect the responsive HTML; real actions tested in PG suite.
                 for path in ("/visual/create","/visual/knight"):
                     assert page.goto(base+path).status==200
+                    page.locator("img").evaluate_all("(images) => images.forEach(i => i.loading = 'eager')")
                     page.wait_for_function("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)")
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,path)
                     assert page.locator("[data-allocation]").count()==1
