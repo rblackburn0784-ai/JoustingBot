@@ -580,6 +580,63 @@ class GatesTests(unittest.TestCase):
         self.assertEqual(self.request("POST","/hall/houses/action",{"seal":self.jar[CSRF],"action":"leave","value":"","confirm":"yes"},origin="https://evil.test")[0],403)
         self.assertEqual(self.request("GET","/hall/tournaments/circuit")[0],200)
 
+    def test_honours_gallery_and_shared_title(self):
+        from services.royal_admin import RoyalStore
+        from services.tactics import TacticPlan
+        from services.competition import TITLE_RULES
+        from services.banner_art import BANNER_FILES
+        a=self.yard_player("honours_rider");b=self.yard_player("honours_rival")
+        gateway=RoyalStore(self.dsn,schema=self.schema)
+        self.request("GET","/login")
+        self.assertEqual(self.request("GET","/hall/honours/titles")[0],303)
+        self.assertEqual(self.post("/login",player_id="honours_rider",password=PW)[0],303)
+        body=self.request("GET","/hall/honours/titles")[2]
+        self.assertEqual(body.count(b'class="honour-banner"'),30)
+        for key in BANNER_FILES:
+            self.assertIn(("/art/banner-"+key+".webp").encode(),body)
+            self.assertEqual(self.request("GET","/art/banner-"+key+".webp")[0],200)
+        self.assertEqual(self.post("/hall/honours/equip",title="first_lance")[0],400)
+        self.assertEqual(self.post("/hall/honours/equip",title="unknown")[0],400)
+        # Tournament entry is a deterministic earned title, independent of rolls.
+        extra=[self.yard_player("honours_extra_"+str(n)) for n in range(2)]
+        eid=gateway.create_event(self.admin,"Honours Cup",4)
+        for actor in [a,b,*extra]:gateway.registration(actor,eid,"join")
+        gateway.start_event(self.admin,eid)
+        self.assertTrue(gateway.honours(a)["titles"]["lists_initiate"]["earned"])
+        self.assertEqual(self.post("/hall/honours/equip",title="lists_initiate")[0],303)
+        self.assertEqual(gateway.honours(a)["equipped"],"lists_initiate")
+        self.assertIn(b"EQUIPPED",self.request("GET","/hall/honours/titles/earned")[2])
+        gateway.equip_title(a,None)
+        self.assertIsNone(self.store.honours(a)["equipped"])
+        self.assertIn(b"Trophy cabinet",self.request("GET","/hall/honours/trophies")[2])
+        self.assertEqual(self.request("GET","/hall/honours/leaderboards/unknown")[0],404)
+        self.assertEqual(self.request("GET","/hall/honours/arenas")[0],200)
+        self.assertEqual(self.request("GET","/hall/honours/chronicle")[0],200)
+
+    def test_honours_daily_claims_and_house_missions(self):
+        from services.royal_admin import RoyalStore
+        from services.shared_gameplay import GameplayError
+        from services.tactics import TacticPlan
+        a=self.yard_player("renown_rider")
+        gateway=RoyalStore(self.dsn,schema=self.schema)
+        self.request("GET","/login")
+        self.assertEqual(self.post("/login",player_id="renown_rider",password=PW)[0],303)
+        day=self.store.daily(a)["date"]
+        self.assertEqual(self.post("/hall/honours/claim",goal="training",day=day)[0],400)
+        gateway.train(a,"osric","royal_lists",TacticPlan())
+        self.assertEqual(self.post("/hall/honours/claim",goal="training",day="2000-01-01")[0],400)
+        self.assertEqual(self.post("/hall/honours/claim",goal="training",day=day)[0],303)
+        with self.assertRaises(GameplayError):gateway.claim_goal(a,"training")
+        self.assertEqual(self.post("/hall/honours/claim",goal="training",day=day)[0],400)
+        self.assertEqual(gateway.daily(a)["renown"],3)
+        self.assertEqual(gateway.profile(a)["gold"],0)
+        self.assertEqual(self.request("POST","/hall/honours/claim",{"seal":self.jar[CSRF],"goal":"arena","day":day},origin="https://evil.test")[0],403)
+        self.assertIn(b"Swear allegiance",self.request("GET","/hall/honours/missions")[2])
+        gateway.house_action(a,"create","House Renown")
+        self.assertIn(b"Three distinct House riders",self.request("GET","/hall/honours/missions")[2])
+        self.store.logout(self.jar[SESSION])
+        self.assertEqual(self.post("/hall/honours/equip",title="none")[0],303)
+
 
 class IngressTests(unittest.TestCase):
     def test_default_listener_accepts_ipv4_and_ipv6(self):
@@ -597,7 +654,7 @@ class IngressTests(unittest.TestCase):
                         conn.request("GET","/healthz")
                         response=conn.getresponse()
                         self.assertEqual(response.status,200)
-                        self.assertIn(b"2.9.9h",response.read())
+                        self.assertIn(b"2.9.9i",response.read())
                     finally:conn.close()
         finally:
             server.shutdown();server.server_close();thread.join()

@@ -11,6 +11,7 @@ from web_preview import royal_stables as stable
 from web_preview import royal_armoury as armoury
 from web_preview import training_yard as yard
 from web_preview import tournament_hall as tourney
+from web_preview import hall_of_honours as honour
 from uuid import uuid4
 
 def main():
@@ -64,6 +65,15 @@ def main():
         body,status=tourney.render({**td,"event":None} if path.endswith("create-event") else td,seal,real)
         assert status==200
         preview.routes[path]=Response(200,"text/html; charset=utf-8",layout(path,"Circuit acceptance",statusbar({"name":profile["name"],"gold":125,"xp":27,"injuries":0},seal)+body,private=True))
+    titles={k:{"name":v[0],"description":v[1],"progress":v[3] if k=="first_lance" else 0,"required":v[3],"earned":k=="first_lance","awarded_at":"2026-12-10T00:00:00+00:00" if k=="first_lance" else None} for k,v in honour.TITLE_RULES.items()}
+    trophies={k:{"name":v[0],"description":v[1],"progress":0,"required":v[3],"earned":False} for k,v in honour.TOURNAMENT_ACHIEVEMENTS.items()}
+    daily={"date":"2026-12-11","renown":3,"arena_key":"royal_lists","goals":{k:{"name":k.title(),"earned":k=="training","claimed":False,"renown":v} for k,v in honour.GOAL_RENOWN.items()}}
+    hd={"titles":titles,"trophies":trophies,"equipped":"first_lance","daily":daily,"busy":False}
+    extra={"names":td["names"],"arenas":{"royal_lists":[{"id":1,"wins":3}]},"chronicle":[{"day":"2026-12-10","title":"A royal crown","body":"<@1> claims the crown."}],"missions":{"date":"2026-12-11",**{k:{"progress":0,"goal":1,"complete":False} for k in ("rival_bouts","team_turnout","rival_victories")}}}
+    for path,real,data in (("/visual/honours",honour.PATH,hd),("/visual/standards",honour.TITLES,hd),("/visual/trophies",honour.TROPHIES,hd),("/visual/daily",honour.DAILY,daily),("/visual/missions",honour.MISSIONS,extra),("/visual/rankings",honour.LEADERS,[{"name":"Sir Acceptance","detail":"5"}]),("/visual/arena-champions",honour.ARENAS_PATH,extra),("/visual/chronicle",honour.CHRONICLE,extra)):
+        body,status=honour.render({"name":profile["name"]},data,seal,real)
+        assert status==200
+        preview.routes[path]=Response(200,"text/html; charset=utf-8",layout(path,"Honours acceptance",statusbar({"name":profile["name"],"gold":125,"xp":27,"injuries":0},seal)+body,private=True))
     server=make_server(0,preview,host="127.0.0.1")
     thread=Thread(target=server.serve_forever,daemon=True);thread.start()
     base=f"http://127.0.0.1:{server.server_port}"
@@ -80,7 +90,10 @@ def main():
                     page.on("response",on_failure)
                     assert page.goto(base+path).status==200
                     page.locator("img").evaluate_all("(images) => images.forEach(i => i.loading = 'eager')")
-                    page.wait_for_function("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)")
+                    try:page.wait_for_function("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)",timeout=45000)
+                    except Exception:
+                        print(label,path,page.locator("img").evaluate_all("(imgs) => imgs.map(i=>({src:i.src,complete:i.complete,width:i.naturalWidth}))"))
+                        raise
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,path,"horizontal overflow")
                     assert not errors
                     page.remove_listener("response",on_failure)
@@ -93,14 +106,20 @@ def main():
                 for path in ("/visual/create","/visual/knight"):
                     assert page.goto(base+path).status==200
                     page.locator("img").evaluate_all("(images) => images.forEach(i => i.loading = 'eager')")
-                    page.wait_for_function("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)")
+                    try:page.wait_for_function("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)",timeout=45000)
+                    except Exception:
+                        print(label,path,page.locator("img").evaluate_all("(imgs) => imgs.map(i=>({src:i.src,complete:i.complete,width:i.naturalWidth}))"))
+                        raise
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,path)
                     assert page.locator("[data-allocation]").count()==1
                     page.screenshot(path=str(output/(label+"-"+path.rsplit("/",1)[1]+".png")),full_page=True)
-                for path in ("/visual/stable","/visual/mount","/visual/new-mount","/visual/armoury","/visual/merchant","/visual/lances","/visual/tack","/visual/purchase","/visual/presets","/visual/yard","/visual/challenges","/visual/drills","/visual/infirmary","/visual/tournament","/visual/houses","/visual/house-roster","/visual/circuit","/visual/champions","/visual/create-event"):
+                for path in ("/visual/stable","/visual/mount","/visual/new-mount","/visual/armoury","/visual/merchant","/visual/lances","/visual/tack","/visual/purchase","/visual/presets","/visual/yard","/visual/challenges","/visual/drills","/visual/infirmary","/visual/tournament","/visual/houses","/visual/house-roster","/visual/circuit","/visual/champions","/visual/create-event","/visual/honours","/visual/standards","/visual/trophies","/visual/daily","/visual/missions","/visual/rankings","/visual/arena-champions","/visual/chronicle"):
                     assert page.goto(base+path).status==200
                     page.locator("img").evaluate_all("(images) => images.forEach(i => i.loading = 'eager')")
-                    page.wait_for_function("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)")
+                    try:page.wait_for_function("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)",timeout=45000)
+                    except Exception:
+                        print(label,path,page.locator("img").evaluate_all("(imgs) => imgs.map(i=>({src:i.src,complete:i.complete,width:i.naturalWidth}))"))
+                        raise
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,path)
                     page.screenshot(path=str(output/(label+"-"+path.rsplit("/",1)[1]+".png")),full_page=True)
                 page.close()
