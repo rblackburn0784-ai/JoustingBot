@@ -1,6 +1,7 @@
 """Run against hydrated original artwork in disposable browser CI."""
 from pathlib import Path
 from threading import Thread
+from time import monotonic
 from playwright.sync_api import sync_playwright
 from web_preview.site import Preview,NAV,Response,layout,ROOT
 from web_preview.knight_quarters import render,statusbar,DEFAULT
@@ -13,6 +14,17 @@ from web_preview import training_yard as yard
 from web_preview import tournament_hall as tourney
 from web_preview import hall_of_honours as honour
 from uuid import uuid4
+
+def check_images(page,label,path):
+    # Poll locator evaluation from Python, not wait_for_function's string eval.
+    # Keep production CSP unchanged and require every image to decode.
+    page.locator("img").evaluate_all("(images) => images.forEach(i => i.loading = 'eager')")
+    deadline=monotonic()+45
+    while True:
+        images=page.locator("img").evaluate_all("(imgs) => imgs.map(i=>({src:i.src,complete:i.complete,width:i.naturalWidth}))")
+        if all(i["complete"] and i["width"]>0 for i in images):return
+        if monotonic()>=deadline:raise AssertionError((label,path,images))
+        page.wait_for_timeout(100)
 
 def main():
     output=Path("website-acceptance");output.mkdir(exist_ok=True)
@@ -89,11 +101,7 @@ def main():
                             errors.append(response.status)
                     page.on("response",on_failure)
                     assert page.goto(base+path).status==200
-                    page.locator("img").evaluate_all("(images) => images.forEach(i => i.loading = 'eager')")
-                    try:page.wait_for_function("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)",timeout=45000)
-                    except Exception:
-                        print(label,path,page.locator("img").evaluate_all("(imgs) => imgs.map(i=>({src:i.src,complete:i.complete,width:i.naturalWidth}))"))
-                        raise
+                    check_images(page,label,path)
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,path,"horizontal overflow")
                     assert not errors
                     page.remove_listener("response",on_failure)
@@ -105,21 +113,13 @@ def main():
                 # Inspect the responsive HTML; real actions tested in PG suite.
                 for path in ("/visual/create","/visual/knight"):
                     assert page.goto(base+path).status==200
-                    page.locator("img").evaluate_all("(images) => images.forEach(i => i.loading = 'eager')")
-                    try:page.wait_for_function("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)",timeout=45000)
-                    except Exception:
-                        print(label,path,page.locator("img").evaluate_all("(imgs) => imgs.map(i=>({src:i.src,complete:i.complete,width:i.naturalWidth}))"))
-                        raise
+                    check_images(page,label,path)
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,path)
                     assert page.locator("[data-allocation]").count()==1
                     page.screenshot(path=str(output/(label+"-"+path.rsplit("/",1)[1]+".png")),full_page=True)
                 for path in ("/visual/stable","/visual/mount","/visual/new-mount","/visual/armoury","/visual/merchant","/visual/lances","/visual/tack","/visual/purchase","/visual/presets","/visual/yard","/visual/challenges","/visual/drills","/visual/infirmary","/visual/tournament","/visual/houses","/visual/house-roster","/visual/circuit","/visual/champions","/visual/create-event","/visual/honours","/visual/standards","/visual/trophies","/visual/daily","/visual/missions","/visual/rankings","/visual/arena-champions","/visual/chronicle"):
                     assert page.goto(base+path).status==200
-                    page.locator("img").evaluate_all("(images) => images.forEach(i => i.loading = 'eager')")
-                    try:page.wait_for_function("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)",timeout=45000)
-                    except Exception:
-                        print(label,path,page.locator("img").evaluate_all("(imgs) => imgs.map(i=>({src:i.src,complete:i.complete,width:i.naturalWidth}))"))
-                        raise
+                    check_images(page,label,path)
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,path)
                     page.screenshot(path=str(output/(label+"-"+path.rsplit("/",1)[1]+".png")),full_page=True)
                 page.close()
