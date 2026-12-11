@@ -8,7 +8,7 @@ from services.asset_distribution import safe_path
 from services.asset_health import BASE
 from services.arenas import ARENAS
 
-VERSION="2.9.9g"
+VERSION="2.9.9h"
 ROOT=Path(__file__).resolve().parent
 NAV=(("/", "The Lists"),("/knight","Knight"),("/stable","Stables"),
      ("/armoury","Armoury"),("/arenas","Arenas"),("/training","Training"),
@@ -95,7 +95,7 @@ def layout(path,title,body,*,private=False):
 <a class="access" href="{entrance}">{entrance_label} <span aria-hidden="true">›</span></a></div>
 {navigation}</header>
 <main id="main" class="wrap">{body}</main>
-<footer><div><strong>The Grand Lists</strong><span>Honour • Skill • Glory</span></div><p>v{VERSION} · Cinematic Jousting · Private QA</p><a href="{account_link}">Account access</a></footer>
+<footer><div><strong>The Grand Lists</strong><span>Honour • Skill • Glory</span></div><p>v{VERSION} · Tournament Hall · Private QA</p><a href="{account_link}">Account access</a></footer>
 </body></html>''').encode("utf-8")
 
 def hero(title,kicker,key,copy):
@@ -106,7 +106,7 @@ def tile(href,key,num,title,desc):
 
 def home():
     return layout("/","Welcome",hero("Ride for honour.\nFight for glory.","A MEDIEVAL JOUSTING REALM","hero","Forge your knight, raise your standard and ride into the Grand Lists.")+
-        '''<section class="notice" aria-label="Development status"><span class="seal" aria-hidden="true">✦</span><div><strong>By decree of the Crown</strong><p>Explore the realm and its knightly orders. Access is by private invitation when enabled; private QA riders can manage their knight and joust; tournaments and honours are still being prepared.</p></div><a href="/register">Invitation access ›</a></section>
+        '''<section class="notice" aria-label="Development status"><span class="seal" aria-hidden="true">✦</span><div><strong>By decree of the Crown</strong><p>Explore the realm and its knightly orders. Access is by private invitation when enabled; private QA riders can manage their knight and joust; tournaments and Noble Houses are available; honours are still being prepared.</p></div><a href="/register">Invitation access ›</a></section>
 <section class="realm"><div class="section-heading"><p class="eyebrow">DISCOVER THE REALM</p><h2>Choose your path</h2><p>Explore the halls, stables and arenas that will form your adventure.</p></div><div class="grid">'''+
         "".join(tile(*t) for t in TILES)+'''</div></section>
 <section class="pledge"><h2>One knight. One career.</h2><p>Standalone website accounts are invitation-only, with optional Discord linking and shared progress. No email required.</p><a class="secondary" href="/login">Enter the registry ›</a></section>''')

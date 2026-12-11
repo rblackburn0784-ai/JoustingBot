@@ -15,7 +15,7 @@ ACTIONS={PATH+"/create":{"seal","name",*STATS},PATH+"/respec":{"seal",*STATS},
 DESCRIPTIONS={"strength":"Force behind the lance","control":"Precision and alignment","endurance":"Sustained effort",
     "agility":"Balance and movement","resolve":"Defence under pressure","tactics":"Tactical execution"}
 NAV=(("/hall","Great Hall"),(PATH,"My Knight"),("/hall/stable","Stables"),("/hall/armoury","Armoury"),
-    ("/hall/training","Training"),("/hall/tournaments","Tournaments"),("/hall/honours","Honours"),("/account","Account Ledger"))
+    ("/hall/training","Training"),("/hall/tournaments","Tournaments"),("/hall/houses","Houses"),("/hall/honours","Honours"),("/account","Account Ledger"))
 
 def statusbar(status,seal):
     if status:
