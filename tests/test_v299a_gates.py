@@ -644,12 +644,12 @@ class GatesTests(unittest.TestCase):
         self.assertEqual(self.post("/login",player_id="council_player",password=PW)[0],303)
         for path in ("","/players","/invitations","/recovery","/audit","/diagnostics","/players/"+str(self.admin)):
             self.assertEqual(self.request("GET","/hall/council"+path)[0],403)
-        self.assertNotIn(b"Royal Council",self.request("GET","/hall")[2])
+        self.assertNotIn(b'href="/hall/council"',self.request("GET","/hall")[2])
         self.assertEqual(self.post("/hall/council/invitations/issue",recipient="Forged",confirm="yes")[0],403)
         self.assertEqual(self.post("/hall/council/players/access",target=self.admin,action="suspend",confirm="yes")[0],403)
         self.jar={}
         self.tournament_admin_login()
-        self.assertIn(b"Royal Council",self.request("GET","/hall")[2])
+        self.assertIn(b'href="/hall/council"',self.request("GET","/hall")[2])
         self.assertEqual(self.request("GET","/hall/council")[0],200)
         self.assertIn(b"council_player",self.request("GET","/hall/council/players")[2])
         self.assertEqual(self.post("/hall/council/players/access",target=self.admin,action="suspend",confirm="yes")[0],400)
