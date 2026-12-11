@@ -219,6 +219,8 @@ class Gates:
             profile=self.store.profile(actor) if summary else None
             state=self.store.yard_state(actor) if summary else None
             detail=None
+            if not summary and any(pattern.fullmatch(path) for pattern in (yard.DETAIL,yard.MATCH,yard.RECEIPT,yard.DRILL_RESULT)):
+                return self.page(path,"Record unavailable",quarters.statusbar(summary,seal)+'<p>Record unavailable. <a href="/hall/training">Return to the yard</a></p>',404,headers,private=True)
             if summary:
                 try:
                     if m:=yard.DETAIL.fullmatch(path):detail=self.store.yard_challenge(actor,m[1])
