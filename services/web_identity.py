@@ -34,6 +34,25 @@ class WebIdentity(RoyalStore):
                 raise IdentityError("Session unavailable")
         return account
 
+    def _admin_target(self,conn,actor,target):
+        account=super()._admin_target(conn,actor,target)
+        # Both rows are already locked in the original sorted order.
+        self._account(conn,actor,admin=True)
+        return account
+
+    def council_metrics(self,actor):
+        with self.transaction() as conn:
+            self._account(conn,actor,admin=True)
+            gold,xp=conn.execute("SELECT coalesce(sum(gold),0),coalesce(sum(xp),0) FROM knight_progression").fetchone()
+            sessions=conn.execute("""SELECT count(DISTINCT s.account_id) FROM sessions s JOIN accounts a ON a.id=s.account_id
+                WHERE s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND a.status='active'""").fetchone()[0]
+            recent=conn.execute("SELECT count(*) FROM matches WHERE completed_at>clock_timestamp()-interval '24 hours'").fetchone()[0]
+            modes=dict(conn.execute("SELECT mode,count(*) FROM matches GROUP BY mode"))
+            blocked=[{"account":aid,"name":name,"event":str(eid)} for aid,name,eid in conn.execute("""SELECT a.id,k.name,t.id FROM accounts a JOIN knights k ON k.account_id=a.id
+                JOIN tournament_entries e ON e.knight_id=k.id JOIN tournaments t ON t.id=e.tournament_id
+                WHERE a.status='suspended' AND t.status IN ('registration','active') ORDER BY a.id LIMIT 50""")]
+            return {"gold":int(gold),"xp":int(xp),"sessions":sessions,"recent_matches":recent,"modes":modes,"blocked":blocked}
+
     def _pair(self,conn,a,b):
         scoped=_web_session.get()
         if scoped is None:return super()._pair(conn,a,b)

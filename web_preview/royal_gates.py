@@ -21,6 +21,7 @@ from web_preview import training_yard as yard
 from web_preview import cinematic
 from web_preview import tournament_hall as tourney
 from web_preview import hall_of_honours as honour
+from web_preview import royal_council as council
 from services.account_security import new_token,canonical_player_id
 
 SESSION="__Host-lists_session"
@@ -128,7 +129,7 @@ class Gates:
 
     def get(self,path,jar):
         if match:=cinematic.MEDIA.fullmatch(path):return self.cinematic_media(jar,match[1],match[2])
-        protected=path in PROTECTED or stables.protected(path) or armoury.protected(path) or yard.protected(path) or tourney.protected(path) or honour.protected(path)
+        protected=path in PROTECTED or stables.protected(path) or armoury.protected(path) or yard.protected(path) or tourney.protected(path) or honour.protected(path) or council.protected(path)
         if not self.enabled or not (path in AUTH_PATHS or protected):
             if (path in AUTH_PATHS or protected) and not self.enabled:
                 return self.page(path,"Gates closed",panel("The gates are closed","Private website QA is not yet enabled.",'<a href="/">Return to the realm</a>'),503)
@@ -143,6 +144,7 @@ class Gates:
         if path in AUTH_PATHS:return self.form(path,jar)
         account=self.store.session_account(jar.get(SESSION,""))
         if not account:return self.redirect("/login")
+        if council.protected(path):return self.council_page(jar,path)
         seal,headers=self.seal(jar)
         with self.store.web_actor(jar.get(SESSION,"")) as actor:
             status=self.store.knight_status(actor)
@@ -157,6 +159,7 @@ class Gates:
         name=esc(account.player_id or "Rider")
         menu="".join(f'<a class="iron-link" href="/hall/{key}">{label}</a>' for key,label in (("knight","My Knight"),("stable","Royal Stables"),("armoury","Armoury"),("training","Training Yard"),("tournaments","Tournament Hall"),("houses","Noble Houses"),("honours","Hall of Honours")))
         logout=f'<form method="post" action="/logout">{seal_field(seal)}<button class="royal-button">Leave the Lists</button></form>'
+        if account.role=="admin":menu+='<a class="iron-link" href="/hall/council">Royal Council</a>'
         if path=="/account":
             summary=self.store.linked_summary(jar.get(SESSION,""))
             link='<p>Discord: Linked. Both entrances lead to the same account.</p>' if summary["account"].discord_id else '<p>Discord: Not linked. Entirely optional.</p><a class="iron-link" href="/link-discord">Bind Discord identity</a>'
@@ -264,8 +267,28 @@ class Gates:
         body,code=honour.render(summary,detail,seal,path,notice)
         return self.page(path,"Hall of Honours",quarters.statusbar(summary,seal)+body,status if status!=200 else code,headers,private=True)
 
+    def council_page(self,jar,path=council.PATH,notice="",status=200):
+        account=self.store.session_account(jar.get(SESSION,""))
+        if not account:return self.redirect("/login")
+        if account.role!="admin":return self.page(path,"Restricted chamber",'<p>Administrator access required.</p>',403,private=True)
+        seal,headers=self.seal(jar)
+        try:
+            with self.store.web_actor(jar.get(SESSION,"")) as actor:
+                if path==council.PATH:detail={"overview":self.store.admin_overview(actor),"metrics":self.store.council_metrics(actor)}
+                elif m:=council.PLAYER.fullmatch(path):detail=self.store.inspect_player(actor,stables.horse_id(m[1]))
+                elif path==council.PLAYERS or council.CURSOR.fullmatch(path):
+                    m=council.CURSOR.fullmatch(path)
+                    detail=self.store.admin_players(actor,stables.horse_id(m[1]) if m else 0)
+                elif path==council.INVITES:detail=self.store.admin_invites(actor)
+                elif path==council.RESETS:detail=self.store.reset_queue(actor)
+                elif path==council.AUDIT:detail=self.store.audit_recent(actor)
+                else:detail=self.store.diagnostics(actor)
+        except (IdentityError,ValueError):
+            return self.page(path,"Record unavailable",'<p>Restricted record unavailable.</p>',404,headers,private=True)
+        return self.page(path,"Royal Council",council.render(detail,seal,path,notice),status,headers,private=True)
+
     def post(self,path,jar,origin,content_type,raw):
-        if not self.enabled or path not in AUTH_PATHS|quarters.ACTIONS.keys()|stables.ACTIONS.keys()|armoury.ACTIONS.keys()|yard.ACTIONS.keys()|tourney.ACTIONS.keys()|honour.ACTIONS.keys():
+        if not self.enabled or path not in AUTH_PATHS|quarters.ACTIONS.keys()|stables.ACTIONS.keys()|armoury.ACTIONS.keys()|yard.ACTIONS.keys()|tourney.ACTIONS.keys()|honour.ACTIONS.keys()|council.ACTIONS.keys():
             return Reply(Response(405,"text/plain; charset=utf-8",b"Action unavailable"))
         if origin!=self.origin or content_type!="application/x-www-form-urlencoded" or len(raw)>4096:
             return Reply(Response(403,"text/plain; charset=utf-8",b"Request refused"))
@@ -273,7 +296,7 @@ class Gates:
             values=parse_qs(raw.decode("utf-8",errors="strict"),strict_parsing=True,keep_blank_values=True,max_num_fields=10)
             if any(len(v)!=1 for v in values.values()):raise ValueError()
             v={k:items[0] for k,items in values.items()}
-            expected=honour.ACTIONS.get(path) or tourney.ACTIONS.get(path) or yard.ACTIONS.get(path) or armoury.ACTIONS.get(path) or stables.ACTIONS.get(path) or quarters.ACTIONS.get(path) or {"/login":{"seal","player_id","password"},"/register":{"seal","token","player_id","password","confirm"},
+            expected=council.ACTIONS.get(path) or honour.ACTIONS.get(path) or tourney.ACTIONS.get(path) or yard.ACTIONS.get(path) or armoury.ACTIONS.get(path) or stables.ACTIONS.get(path) or quarters.ACTIONS.get(path) or {"/login":{"seal","player_id","password"},"/register":{"seal","token","player_id","password","confirm"},
                 "/recover":{"seal","player_id"},"/reset":{"seal","token","password","confirm"},"/logout":{"seal"},"/link-web":{"seal","token","player_id","password","confirm"},"/link-discord":{"seal","password"}}[path]
             if set(v)!=expected:raise ValueError()
         except (UnicodeError,ValueError):
@@ -281,6 +304,19 @@ class Gates:
         seal=jar.get(CSRF,"")
         if not TOKEN.fullmatch(seal) or not TOKEN.fullmatch(v["seal"]) or not compare_digest(seal,v["seal"]):
             return Reply(Response(403,"text/plain; charset=utf-8",b"Invalid registry seal"))
+        if path in council.ACTIONS:
+            account=self.store.session_account(jar.get(SESSION,""))
+            if not account:return self.redirect("/login")
+            if account.role!="admin":return self.page(path,"Restricted chamber",'<p>Administrator access required.</p>',403,private=True)
+            if not self.play_throttle.allow("council:"+str(account.id)):
+                return self.council_page(jar,notice="Too many requests. Try again in five minutes.",status=429)
+            try:
+                with self.store.web_actor(jar.get(SESSION,"")) as actor:
+                    destination,token,kind=council.execute(self.store,actor,path,v)
+            except (IdentityError,ValueError):
+                return self.council_page(jar,notice="Action refused. Check the record and confirm the request.",status=400)
+            if token:return self.page(path,"Private seal",council.secret_receipt(token,kind,self.origin),private=True)
+            return self.redirect(destination)
         if path in honour.ACTIONS:
             account=self.store.session_account(jar.get(SESSION,""))
             if not account:return self.redirect("/login")

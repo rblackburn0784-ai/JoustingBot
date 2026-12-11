@@ -1,3 +1,9 @@
+## v2.9.9j — Royal Administration
+
+Restricted Royal Council, player inspection, single-use invitation and verified recovery receipts, suspension/reactivation, token revocation, audit and operational diagnostics. Schema 6 unchanged. No destructive or public-release controls.
+
+---
+
 ## v2.9.9i — The Hall of Honours
 
 All 30 original title banners, eight tournament trophies, daily renown, House missions, lifetime rankings, arena champions and Royal Herald chronicle. Shared verified progress and immutable cinematic snapshots. Schema 6 unchanged.
