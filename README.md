@@ -1,3 +1,9 @@
+## v2.9.9h — Tournament Hall & Noble Houses
+
+Shared royal tournament registration, knockout brackets and league fixtures, administrator marshal controls, Noble Houses, verified seasonal standings and champions hall. See [Tournament Hall](docs/website-v299h.md).
+
+---
+
 ## v2.9.9g — The Cinematic Jousting Experience
 
 Original sprite art and scorecards in a private browser replay theatre with pause, chapter navigation, reduced motion and recorded scoreboard. See [Cinematic Jousting](docs/website-v299g.md).

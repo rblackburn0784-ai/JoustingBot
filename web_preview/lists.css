@@ -103,3 +103,16 @@ nav a[aria-current=page]{background:linear-gradient(#773429,#4c211c);border-bott
 .cinematic-chapters{display:flex;align-items:center;justify-content:center;gap:.5rem;margin:.75rem 0;color:#efdbb4}.cinematic-chapters select{max-width:100%}.cinematic progress{width:100%;height:.55rem;accent-color:#c5a166;display:block;margin-top:.5rem}
 .cinematic:fullscreen{overflow:auto;display:flex;flex-direction:column;justify-content:center;padding:1rem}.cinematic:fullscreen .cinematic-view{width:min(100%,calc((100vh - 220px)*16/9));margin:0 auto;flex-shrink:0}
 @media(max-width:600px){.cinematic-score>div{padding:.4rem .55rem}.cinematic-score span{font-size:.9rem}.cinematic-controls button{flex:1 1 28%;font-size:.88rem}.cinematic-commentary{font-size:.9rem}.cinematic:fullscreen{justify-content:flex-start}}
+
+/* Tournament Hall — gilded bracket cards, House standards and royal ledgers. */
+.tournament-bracket{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:1rem;align-items:stretch;margin:1.2rem 0}
+.bracket-round{display:flex;flex-direction:column;justify-content:space-around;gap:.9rem;min-width:0;position:relative}
+.bracket-round h3{color:#edce96;text-align:center;margin:0 0 .5rem}.bracket-card{padding:.8rem;background:linear-gradient(145deg,#493526,#211916);border:3px double #b18a4f;min-width:0;box-shadow:0 4px 9px #0005}
+.bracket-card small{color:#dbc098;font: .75rem system-ui,sans-serif}.bracket-card a{display:block;color:#f4d49b;font-size:.9rem;margin-top:.65rem}
+.bracket-rider{display:flex;align-items:center;justify-content:space-between;gap:.4rem;padding:.65rem .4rem;border-bottom:1px solid #907249;color:#eed9b6;overflow-wrap:anywhere}.bracket-rider.advances{color:#f7da9a;font-weight:bold;background:#5c4128}.bracket-rider b{font-variant-numeric:tabular-nums}.bracket-card p{font-size:.8rem;color:#d9c1a2}
+.league-fixtures,.house-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin:1rem 0}
+.house-standard{display:block;text-align:center;color:#f4dfb6;text-decoration:none;border:3px double #b18a4f;padding:1.2rem;background:linear-gradient(#4b2921,#211916);overflow-wrap:anywhere;box-shadow:0 4px 9px #0005}.house-standard h3{color:#efcf96}.house-standard p{color:#d9c1a2}
+.house-crest{display:grid;place-items:center;width:64px;height:78px;margin:0 auto .8rem;background:#6f3025;border:3px double #c9a367;border-radius:7px 7px 50% 50%;font-size:2rem;color:#efd094}
+.circuit-table{max-width:100%;overflow-x:auto}.circuit-table table{border-collapse:collapse;width:100%;font: .9rem system-ui,sans-serif}.circuit-table th,.circuit-table td{padding:.65rem .45rem;border-bottom:1px solid #b69b75;text-align:left;overflow-wrap:anywhere}.circuit-table th{color:#672d20}.knight-panel input[type=datetime-local]{width:100%;min-width:0}
+@media(max-width:760px){.tournament-bracket{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:minmax(0,1fr)}.league-fixtures,.house-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.circuit-table table{font-size:.78rem}.circuit-table th,.circuit-table td{padding:.55rem .25rem}}
+@media(max-width:420px){.league-fixtures,.house-grid{grid-template-columns:1fr}}

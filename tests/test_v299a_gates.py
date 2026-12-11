@@ -496,6 +496,90 @@ class GatesTests(unittest.TestCase):
         self.assertEqual(self.request("GET",media)[0],401)
         self.assertEqual(renderer.call_count,1)
 
+    def tournament_admin_login(self):
+        self.store.attach_web(self.store.issue_link(self.admin),"royal_marshal",PW)
+        self.request("GET","/login")
+        self.assertEqual(self.post("/login",player_id="royal_marshal",password=PW)[0],303)
+
+    def test_tournament_web_marshal_and_shared_knockout(self):
+        from services.royal_admin import RoyalStore
+        from services.tournaments import pending
+        gateway=RoyalStore(self.dsn,schema=self.schema)
+        riders=[self.yard_player("rider_"+str(n)) for n in range(4)]
+        self.tournament_admin_login()
+        values={"name":"King's Cup","size":"4","format":"single_elimination","seeding":"ranked","checkin":"yes","schedule":"","championship":"no"}
+        status,headers,_=self.post("/hall/tournaments/create",**values)
+        self.assertEqual(status,303);path=headers["Location"];eid=path.rsplit("/",1)[1]
+        for rider in riders:
+            gateway.registration(rider,eid,"join")
+            gateway.registration(rider,eid,"checkin")
+        self.assertEqual(self.post("/hall/tournaments/marshal",event=eid,action="start",pairing="",confirm="yes")[0],303)
+        first=None
+        for _ in range(3):
+            e=gateway.circuit_view(self.admin)["event"]
+            pairing=pending(e)["match"]["id"]
+            status,_,_=self.post("/hall/tournaments/marshal",event=eid,action="bout",pairing=pairing,confirm="yes")
+            self.assertEqual(status,303)
+            if first is None:first=pairing
+        e=self.store.circuit_view(self.admin,eid)["event"]
+        self.assertEqual(e["status"],"completed")
+        self.assertIn(e["champion"],e["entrants"])
+        self.assertIn(b"Champion:",self.request("GET",path)[2])
+        self.assertIn(b"King&#x27;s Cup",self.request("GET","/hall/tournaments/champions")[2])
+        self.assertEqual(self.post("/hall/tournaments/marshal",event=eid,action="bout",pairing=first,confirm="yes")[0],303)
+        self.assertEqual(sum(len(self.store.yard_state(a)["history"]) for a in riders),6)
+        self.assertEqual(self.request("GET","/hall/training/match/"+first)[0],404)
+        self.jar={}
+        self.request("GET","/login")
+        self.assertEqual(self.post("/login",player_id="rider_0",password=PW)[0],303)
+        self.assertEqual(self.post("/hall/tournaments/create",**values)[0],403)
+        self.assertEqual(self.post("/hall/tournaments/marshal",event=eid,action="bout",pairing=first,confirm="yes")[0],403)
+        with self.store.web_actor(self.jar[SESSION]) as actor:
+            with self.assertRaises(IdentityError):self.store.next_bout(actor,eid,first)
+        self.assertIn(b"Watch recorded bout",self.request("GET",path)[2])
+
+    def test_tournament_round_robin_web_and_checkin(self):
+        from services.royal_admin import RoyalStore
+        from services.tournaments import pending
+        gateway=RoyalStore(self.dsn,schema=self.schema)
+        riders=[self.yard_player("league_"+str(n)) for n in range(4)]
+        self.tournament_admin_login()
+        values={"name":"Winter League","size":"4","format":"round_robin","seeding":"random","checkin":"no","schedule":"","championship":"no"}
+        status,h,_=self.post("/hall/tournaments/create",**values)
+        self.assertEqual(status,303);eid=h["Location"].rsplit("/",1)[1]
+        for rider in riders:gateway.registration(rider,eid,"join")
+        self.assertEqual(self.post("/hall/tournaments/marshal",event=eid,action="start",pairing="",confirm="yes")[0],303)
+        for _ in range(6):
+            pairing=pending(gateway.circuit_view(self.admin)["event"])["match"]["id"]
+            self.assertEqual(self.post("/hall/tournaments/marshal",event=eid,action="bout",pairing=pairing,confirm="yes")[0],303)
+        e=self.store.circuit_view(self.admin,eid)["event"]
+        self.assertEqual(e["status"],"completed")
+        self.assertEqual(len(e["rounds"]),6)
+        self.assertEqual(sum(x["points"] for x in e["standings"]),18)
+        self.assertIn(b"League standings",self.request("GET","/hall/tournaments/event/"+eid)[2])
+
+    def test_house_web_membership_transfer_and_cooldown(self):
+        from services.royal_admin import RoyalStore
+        gateway=RoyalStore(self.dsn,schema=self.schema)
+        a=self.yard_player("house_captain");b=self.yard_player("house_member");c=self.yard_player("house_rival")
+        gateway.house_action(c,"create","House Raven")
+        self.request("GET","/login")
+        self.assertEqual(self.post("/login",player_id="house_captain",password=PW)[0],303)
+        self.assertEqual(self.post("/hall/houses/action",action="create",value="House Lion",confirm="yes")[0],303)
+        state=gateway.circuit_view(a)
+        lion=next(x for x in state["houses"] if x["name"]=="House Lion")
+        raven=next(x for x in state["houses"] if x["name"]=="House Raven")
+        gateway.house_action(b,"join",lion["id"])
+        self.assertEqual(self.post("/hall/houses/action",action="leave",value="",confirm="yes")[0],400)
+        self.assertEqual(self.post("/hall/houses/action",action="transfer",value=gateway.knight_id(c),confirm="yes")[0],400)
+        self.assertEqual(self.post("/hall/houses/action",action="transfer",value=gateway.knight_id(b),confirm="yes")[0],303)
+        self.assertEqual(self.post("/hall/houses/action",action="leave",value="",confirm="yes")[0],303)
+        self.assertEqual(self.post("/hall/houses/action",action="join",value=raven["id"],confirm="yes")[0],400)
+        self.assertEqual(self.post("/hall/houses/action",action="join",value=lion["id"],confirm="yes")[0],303)
+        self.assertIn(b"house_member",self.request("GET","/hall/houses/"+str(lion["id"]))[2])
+        self.assertEqual(self.request("POST","/hall/houses/action",{"seal":self.jar[CSRF],"action":"leave","value":"","confirm":"yes"},origin="https://evil.test")[0],403)
+        self.assertEqual(self.request("GET","/hall/tournaments/circuit")[0],200)
+
 
 class IngressTests(unittest.TestCase):
     def test_default_listener_accepts_ipv4_and_ipv6(self):
@@ -513,7 +597,7 @@ class IngressTests(unittest.TestCase):
                         conn.request("GET","/healthz")
                         response=conn.getresponse()
                         self.assertEqual(response.status,200)
-                        self.assertIn(b"2.9.9g",response.read())
+                        self.assertIn(b"2.9.9h",response.read())
                     finally:conn.close()
         finally:
             server.shutdown();server.server_close();thread.join()

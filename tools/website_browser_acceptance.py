@@ -10,6 +10,8 @@ from web_preview.server import make_server
 from web_preview import royal_stables as stable
 from web_preview import royal_armoury as armoury
 from web_preview import training_yard as yard
+from web_preview import tournament_hall as tourney
+from uuid import uuid4
 
 def main():
     output=Path("website-acceptance");output.mkdir(exist_ok=True)
@@ -47,6 +49,21 @@ def main():
         assert status==200
         preview.routes[path]=Response(200,"text/html; charset=utf-8",layout(path,"Yard acceptance",
             statusbar({"name":profile["name"],"gold":125,"xp":27,"injuries":1},seal)+body,private=True))
+    eid=str(uuid4())
+    p=lambda a,b,done:{"id":str(uuid4()),"a":a,"b":b,"status":"complete" if done else "pending","arena_key":"royal_lists","winner":a if done else None,"record_id":str(uuid4()) if done else None,"tiebreak":None,"score":(5,3) if done else None}
+    event={"id":eid,"name":"Royal Acceptance Cup","size":4,"format":"single_elimination","seeding":"ranked","status":"running",
+        "entrants":[1,2,3,4],"checked_in":[1,2,3,4],"require_checkin":True,"qualified_entrants":None,
+        "champion":None,"rounds":[[p(1,2,True),p(3,4,False)],[p(1,None,False)]]}
+    td={"admin":True,"kid":1,"event":event,"names":{1:"Sir Acceptance",2:"Lady Ash",3:"Sir Oak",4:"Lady Vale"},
+        "houses":[{"id":1,"name":"House Lion","captain":1,"members":[{"id":1,"name":"Sir Acceptance"},{"id":2,"name":"Lady Ash"}]}],
+        "season":{"name":"The King's Circuit","start":"2026-11-18","end":"2026-12-30"},
+        "standings":[{"name":"Sir Acceptance","played":1,"wins":1,"points":7}],
+        "house_standings":[{"name":"House Lion","wins":1,"points":4}],
+        "champions":[{"date":"2026-12-10","season":1,"name":"Royal Acceptance Cup","champion":1,"size":4,"format":"single_elimination","event_id":eid}]}
+    for path,real in (("/visual/tournament",tourney.PATH),("/visual/houses",tourney.HOUSES),("/visual/house-roster",tourney.HOUSES+"/1"),("/visual/circuit",tourney.CIRCUIT),("/visual/champions",tourney.CHAMPIONS),("/visual/create-event",tourney.PATH)):
+        body,status=tourney.render({**td,"event":None} if path.endswith("create-event") else td,seal,real)
+        assert status==200
+        preview.routes[path]=Response(200,"text/html; charset=utf-8",layout(path,"Circuit acceptance",statusbar({"name":profile["name"],"gold":125,"xp":27,"injuries":0},seal)+body,private=True))
     server=make_server(0,preview,host="127.0.0.1")
     thread=Thread(target=server.serve_forever,daemon=True);thread.start()
     base=f"http://127.0.0.1:{server.server_port}"
@@ -79,7 +96,7 @@ def main():
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),(label,path)
                     assert page.locator("[data-allocation]").count()==1
                     page.screenshot(path=str(output/(label+"-"+path.rsplit("/",1)[1]+".png")),full_page=True)
-                for path in ("/visual/stable","/visual/mount","/visual/new-mount","/visual/armoury","/visual/merchant","/visual/lances","/visual/tack","/visual/purchase","/visual/presets","/visual/yard","/visual/challenges","/visual/drills","/visual/infirmary"):
+                for path in ("/visual/stable","/visual/mount","/visual/new-mount","/visual/armoury","/visual/merchant","/visual/lances","/visual/tack","/visual/purchase","/visual/presets","/visual/yard","/visual/challenges","/visual/drills","/visual/infirmary","/visual/tournament","/visual/houses","/visual/house-roster","/visual/circuit","/visual/champions","/visual/create-event"):
                     assert page.goto(base+path).status==200
                     page.locator("img").evaluate_all("(images) => images.forEach(i => i.loading = 'eager')")
                     page.wait_for_function("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)")

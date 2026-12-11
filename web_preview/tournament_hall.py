@@ -3,6 +3,7 @@ import re
 from datetime import datetime,timezone
 from services.circuit import MAX_HOUSES,MAX_MEMBERS,HOUSE_TRANSFER_HOURS,SEASON_DAYS
 from services.tournaments import pending
+from services.shared_circuit import uid
 from services.shared_gameplay import GameplayError
 from services.arenas import ARENAS
 from web_preview.site import esc,image
@@ -149,14 +150,14 @@ def execute(store,actor,path,v):
         return event_path(eid)
     if v["confirm"]!="yes":raise GameplayError("Confirm the action first")
     if path==PATH+"/registration":
-        store.registration(actor,v["event"],v["action"]);return event_path(v["event"])
+        store.registration(actor,v["event"],v["action"]);return event_path(uid(v["event"]))
     if path==PATH+"/marshal":
         action=v["action"]
         if action=="start" and not v["pairing"]:store.start_event(actor,v["event"])
         elif action=="cancel" and not v["pairing"]:store.cancel_event(actor,v["event"])
         elif action=="bout":store.next_bout(actor,v["event"],v["pairing"])
         else:raise GameplayError("Invalid marshal action")
-        return event_path(v["event"])
+        return event_path(uid(v["event"]))
     action=v["action"]
     value=horse_id(v["value"]) if action in ("join","transfer") else v["value"] if action=="create" else None
     store.house_action(actor,action,value)
