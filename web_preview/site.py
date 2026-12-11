@@ -9,7 +9,7 @@ from services.asset_health import BASE
 from services.arenas import ARENAS
 from services.banner_art import BANNER_FILES
 
-VERSION="2.9.9j"
+VERSION="2.9.9k"
 ROOT=Path(__file__).resolve().parent
 NAV=(("/", "The Lists"),("/knight","Knight"),("/stable","Stables"),
      ("/armoury","Armoury"),("/arenas","Arenas"),("/training","Training"),
@@ -43,7 +43,7 @@ PAGES={
     "/stable":("Royal Stables","A rider is only as strong as their partnership","horse-chestnut",
         (("Choose your horse","Five horse coat appearances and a shared stable. Horse attributes matter in the lists."),
          ("Build a bond","Groom and compete to grow trust in your mount."),
-         ("Equip your mount","Select saddles, bridles, barding and horseshoes when the authenticated game opens."))),
+         ("Equip your mount","Select saddles, bridles, barding and horseshoes in the private game."))),
     "/armoury":("The Armoury","Steel, timber and craftsmanship","armoury",
         (("Knight equipment","Lances, helms, shields and armour from the original catalogue."),
          ("Horse equipment","Improve your loadout by selecting suitable equipment for your mount."),
@@ -97,7 +97,7 @@ def layout(path,title,body,*,private=False):
 <a class="access" href="{entrance}">{entrance_label} <span aria-hidden="true">›</span></a></div>
 {navigation}</header>
 <main id="main" class="wrap">{body}</main>
-<footer><div><strong>The Grand Lists</strong><span>Honour • Skill • Glory</span></div><p>v{VERSION} · Royal Council · Private QA</p><a href="{account_link}">Account access</a></footer>
+<footer><div><strong>The Grand Lists</strong><span>Honour • Skill • Glory</span></div><p>v{VERSION} · Medieval Immersion · Private QA</p><a href="{account_link}">Account access</a></footer>
 </body></html>''').encode("utf-8")
 
 def hero(title,kicker,key,copy):
@@ -168,6 +168,10 @@ class Preview:
         self.routes.update({p:Response(200,"image/webp",b,"public, max-age=3600") for p,b in load_art(root,strict=strict).items()})
         self.routes["/healthz"]=Response(200,"application/json",b'{"status":"ok","version":"2.9.9","role":"website-preview","gameplay":false,"registration":false}')
         self.routes["/readyz"]=Response(503,"application/json",b'{"status":"not_ready","gameplay":false,"registration":false}')
+        # Optional local soundtrack: fixed filename, bounded memory, no remote fetch.
+        audio=Path(root)/"assets"/"music"/"realm.mp3"
+        if not any(p.is_symlink() for p in (audio,audio.parent,audio.parent.parent)) and audio.is_file() and 0<audio.stat().st_size<=8*1024*1024:
+            self.routes["/audio/realm.mp3"]=Response(200,"audio/mpeg",audio.read_bytes(),"public, max-age=3600")
         self.routes["/robots.txt"]=Response(200,"text/plain; charset=utf-8",b"User-agent: *\nDisallow: /\n")
         self.missing=Response(404,"text/html; charset=utf-8",layout("","Page unavailable",'<section class="gate"><h1>Beyond the realm</h1><p>That page is not available.</p><a class="secondary" href="/">Return to the Lists</a></section>'))
     def get(self,path):

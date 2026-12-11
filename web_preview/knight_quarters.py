@@ -4,6 +4,7 @@ from services.tactics import TacticPlan,STYLES,TARGETS,MOVES,GUARDS,CHARGE_INTEN
 from services.equipment import ITEMS
 from services.injuries import KINDS
 from web_preview.site import esc,image
+from web_preview.realm import gear_display
 
 PATH="/hall/knight"
 DEFAULT=dict(zip(STATS,(4,4,3,3,3,3)))
@@ -17,12 +18,14 @@ DESCRIPTIONS={"strength":"Force behind the lance","control":"Precision and align
 NAV=(("/hall","Great Hall"),(PATH,"My Knight"),("/hall/stable","Stables"),("/hall/armoury","Armoury"),
     ("/hall/training","Training"),("/hall/tournaments","Tournaments"),("/hall/houses","Houses"),("/hall/honours","Honours"),("/account","Account Ledger"))
 
-def statusbar(status,seal):
+def statusbar(status,seal,*,path=''):
     if status:
         summary=f'<strong>{esc(status["name"])}</strong><span>Gold <b>{status["gold"]}</b></span><span>Yard XP <b>{status["xp"]}</b></span><span>Active wounds <b>{status["injuries"]}</b></span>'
     else:summary='<strong>Unsworn rider</strong><a href="/hall/knight">Create your knight</a>'
-    links="".join(f'<a href="{href}">{esc(label)}</a>' for href,label in NAV)
-    return f'<section class="rider-status" aria-label="Player status"><div class="status-line">{summary}<form method="post" action="/logout"><input type="hidden" name="seal" value="{esc(seal)}"><button class="iron-link">Leave the Lists</button></form></div><nav aria-label="Player chambers">{links}</nav></section>'
+    def selected(href):
+        return ' aria-current="page"' if path==href or (href!="/hall" and path.startswith(href+"/")) else ""
+    links="".join(f'<a href="{href}"{selected(href)}>{esc(label)}</a>' for href,label in NAV)
+    return f'<section class="rider-status" aria-label="Player status"><div class="status-line">{summary}<form method="post" action="/logout"><input type="hidden" name="seal" value="{esc(seal)}"><button class="iron-link">Sign out</button></form></div><nav class="chamber-nav" aria-label="Player chambers">{links}</nav></section>'
 
 def hidden(seal):
     return f'<input type="hidden" name="seal" value="{esc(seal)}">'
@@ -49,7 +52,7 @@ def render(profile,career,seal,notice=""):
     if not profile:
         return '<section class="knight-heading">'+image("knight","Knight’s quarters",eager=True)+'<div><p class="eyebrow">THE KNIGHTLY REGISTRY</p><h1>Swear your oath</h1><p>One knight. One career. Make your place in the realm.</p></div></section><section class="parchment knight-panel">'+message+stat_form(seal,DEFAULT,create=True)+'</section><script src="/static/knight.js" defer></script>'
     record=career["record"]
-    stats=[("Gold",profile["gold"]),("Yard XP",profile["xp"]),("Prestige",career["prestige"]),("Reputation",career["reputation"])]
+    stats=[("Prestige",career["prestige"]),("Reputation",career["reputation"])]
     metrics="".join(f'<div><small>{esc(k)}</small><strong>{v}</strong></div>' for k,v in stats)
     career_rows="".join(f'<div><dt>{esc(label)}</dt><dd>{record.get(key,0)}</dd></div>' for key,label in (("jousts","Competitive jousts"),("wins","Victories"),("losses","Defeats"),("draws","Draws"),("lance_breaks","Lance breaks"),("unhorsings","Unhorsings")))
     bars="".join(f'<div class="attribute-meter"><span>{k.title()}</span><meter min="0" max="{STAT_MAX}" value="{profile["stats"][k]}">{profile["stats"][k]}</meter><b>{profile["stats"][k]}/{STAT_MAX}</b></div>' for k in STATS)
@@ -58,11 +61,11 @@ def render(profile,career,seal,notice=""):
     injuries="".join(f'<li><strong>{esc(KINDS.get(i["key"],(i["key"],))[0])}</strong> — {esc(i["details"].get("severity","wound"))}; recovers <time datetime="{esc(i["recovers_at"])}">{esc(i["recovers_at"][:16].replace("T"," "))} UTC</time></li>' for i in profile["injuries"]) or "<li>No active wounds.</li>"
     reason="Active challenge or registered tournament prevents reallocation." if career["busy"] or career["tournament"] else ("Reallocation available now." if career["respec_ready"] else "Available after "+career["respec_at"][:16].replace("T"," ")+" UTC.")
     return f'''<section class="knight-heading">{image("knight","Knight's quarters",eager=True)}<div><p class="eyebrow">THE KNIGHT'S QUARTERS</p><h1>{esc(profile["name"])}</h1><p>{esc(career["tier"])} · {"Mounted" if horse else "Awaiting a mount"}</p></div></section>
-    {message}<section class="knight-metrics" aria-label="Career summary">{metrics}</section>
+    {message}<section class="knight-metrics career-metrics" aria-label="Career summary">{metrics}</section>
     <div class="knight-grid"><section class="parchment knight-panel"><h2>Attributes</h2>{bars}<details><summary>Reallocate attributes</summary><p>One reallocation every 14 days. {esc(reason)}</p>{stat_form(seal,profile["stats"],disabled=not career["respec_ready"])}</details></section>
     <section class="parchment knight-panel"><h2>Chronicle of deeds</h2><p>Verified competitive matches and tournament bouts only. NPC training is not ranked.</p><dl class="ledger">{career_rows}</dl></section>
-    <section class="parchment knight-panel"><h2>Arms &amp; mount</h2><dl class="ledger">{equipment}</dl><p>Bound horse: {esc(horse["name"] if horse else "None")}</p><a href="/hall/armoury">Armoury</a> · <a href="/hall/stable">Royal Stables</a></section>
-    <section class="parchment knight-panel"><h2>Infirmary record</h2><ul>{injuries}</ul><p>Treatment and specialist training will open in a later release.</p></section></div>
+    <section class="parchment knight-panel"><h2>Arms &amp; mount</h2>{gear_display(profile["equipment"])}<p>Bound horse: {esc(horse["name"] if horse else "None")}</p><a href="/hall/armoury">Armoury</a> · <a href="/hall/stable">Royal Stables</a></section>
+    <section class="parchment knight-panel"><h2>Infirmary record</h2><ul>{injuries}</ul><a href="/hall/training/infirmary">Visit the infirmary ›</a></section></div>
     <section class="parchment knight-panel"><h2>Battle doctrine</h2><p>Preferences are shared with Discord. Active challenges protect the locked tactics.</p>{tactics_form(seal,profile["tactics"],career["busy"])}</section><script src="/static/knight.js" defer></script>'''
 
 def execute(store,actor,path,values):

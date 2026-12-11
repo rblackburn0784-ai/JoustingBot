@@ -8,14 +8,14 @@ from web_preview.server import Handler,CSP
 from web_preview.site import Preview,Response
 from web_preview.royal_gates import Gates,Reply,cookies
 
-AUTH_CSP=CSP.replace("form-action 'none'","form-action 'self'; script-src 'self'")
+AUTH_CSP=(CSP+"; media-src 'self'").replace("form-action 'none'","form-action 'self'; script-src 'self'")
 
 class GatesHandler(Handler):
     def dispatch(self,post=False,head=False):
         try:
             app=self.server.gates
             if self.path=="/healthz" and not post:
-                self.deliver(Reply(Response(200,"application/json",json.dumps({"status":"ok","version":"2.9.9j","gameplay":bool(getattr(app,"enabled",False)),"invitation_only":True}).encode())),head);return
+                self.deliver(Reply(Response(200,"application/json",json.dumps({"status":"ok","version":"2.9.9k","gameplay":bool(getattr(app,"enabled",False)),"invitation_only":True}).encode())),head);return
             if self.headers.get("Host")!=app.origin.removeprefix("https://"):
                 self.deliver(Reply(Response(403,"text/plain",b"Unknown host")),head);return
             jar=cookies(self.headers.get("Cookie"))
@@ -93,5 +93,5 @@ def run(env,port):
     gates=Gates(Preview(strict=env.get("JOUST_REQUIRE_FULL_ART")=="true"),WebIdentity(dsn),origin,
         enabled=env.get("JOUST_WEB_ACCOUNTS_ENABLED")=="true")
     with make_server(port,gates) as server:
-        logging.info("Royal Council 2.9.9j listening on port %s; accounts=%s; private combat enabled",server.server_port,gates.enabled)
+        logging.info("Medieval Immersion 2.9.9k listening on port %s; accounts=%s; private combat enabled",server.server_port,gates.enabled)
         server.serve_forever()

@@ -22,6 +22,7 @@ from web_preview import cinematic
 from web_preview import tournament_hall as tourney
 from web_preview import hall_of_honours as honour
 from web_preview import royal_council as council
+from web_preview import realm
 from services.account_security import new_token,canonical_player_id
 
 SESSION="__Host-lists_session"
@@ -148,7 +149,7 @@ class Gates:
         seal,headers=self.seal(jar)
         with self.store.web_actor(jar.get(SESSION,"")) as actor:
             status=self.store.knight_status(actor)
-        bar=quarters.statusbar(status,seal)
+        bar=quarters.statusbar(status,seal,path=path)
         if path==quarters.PATH:
             return self.knight_page(jar)
         if stables.protected(path):return self.stable_page(jar,path)
@@ -165,7 +166,7 @@ class Gates:
             link='<p>Discord: Linked. Both entrances lead to the same account.</p>' if summary["account"].discord_id else '<p>Discord: Not linked. Entirely optional.</p><a class="iron-link" href="/link-discord">Bind Discord identity</a>'
             body=f'<h2>Account Ledger</h2><p>Player ID: <strong>{name}</strong></p><p>Knight: {esc(summary["knight"] or "Not yet created")}</p>{link}<p>Account role: {esc(account.role)}</p><a href="/hall">Return to the hall</a>'
         elif path=="/hall":
-            body=f'<h2>Welcome, {name}</h2><p>Your place in the registry is secured. Enter your Knight’s Quarters to create or manage your knight.</p><div class="hall-grid">{menu}</div><a href="/account">Account Ledger</a>'
+            return self.page(path,"The Great Hall",bar+realm.hall(account,status,sound="/audio/realm.mp3" in self.preview.routes),headers=headers,private=True)
         else:
             label=path.rsplit("/",1)[1].title()
             body=f'<h2>{esc(label)}</h2><p>This chamber is being prepared. This chamber’s gameplay opens in a later release.</p><a href="/hall">Return to the hall</a>'
@@ -177,7 +178,7 @@ class Gates:
             summary=self.store.knight_status(actor)
             profile=self.store.profile(actor) if summary else None
             career=self.store.knight_career(actor) if summary else None
-        return self.page(quarters.PATH,"Knight's Quarters",quarters.statusbar(summary,seal)+quarters.render(profile,career,seal,notice),status,headers,private=True)
+        return self.page(quarters.PATH,"Knight's Quarters",quarters.statusbar(summary,seal,path=quarters.PATH)+quarters.render(profile,career,seal,notice),status,headers,private=True)
 
     def stable_page(self,jar,path=stables.PATH,notice="",status=200):
         seal,headers=self.seal(jar)
@@ -186,7 +187,7 @@ class Gates:
             profile=self.store.profile(actor) if summary else None
             career=self.store.stable_career(actor) if summary else None
         body,code=stables.render(profile,career,seal,path,notice)
-        return self.page(path,"Royal Stables",quarters.statusbar(summary,seal)+body,status if status!=200 else code,headers,private=True)
+        return self.page(path,"Royal Stables",quarters.statusbar(summary,seal,path=path)+body,status if status!=200 else code,headers,private=True)
 
     def armoury_page(self,jar,path=armoury.PATH,notice="",status=200):
         seal,headers=self.seal(jar)
@@ -196,7 +197,7 @@ class Gates:
             state=self.store.armoury_progress(actor) if summary else None
             presets=self.store.presets(actor) if summary else {}
         body,code=armoury.render(profile,state,presets,seal,path,notice)
-        return self.page(path,"Royal Armoury",quarters.statusbar(summary,seal)+body,status if status!=200 else code,headers,private=True)
+        return self.page(path,"Royal Armoury",quarters.statusbar(summary,seal,path=path)+body,status if status!=200 else code,headers,private=True)
 
     def cinematic_media(self,jar,mid,part):
         # Authorize every request, even when the media cache is warm.
@@ -225,7 +226,7 @@ class Gates:
             state=self.store.yard_state(actor) if summary else None
             detail=None
             if not summary and any(pattern.fullmatch(path) for pattern in (yard.DETAIL,yard.MATCH,yard.RECEIPT,yard.DRILL_RESULT)):
-                return self.page(path,"Record unavailable",quarters.statusbar(summary,seal)+'<p>Record unavailable. <a href="/hall/training">Return to the yard</a></p>',404,headers,private=True)
+                return self.page(path,"Record unavailable",quarters.statusbar(summary,seal,path=path)+'<p>Record unavailable. <a href="/hall/training">Return to the yard</a></p>',404,headers,private=True)
             if summary:
                 try:
                     if m:=yard.DETAIL.fullmatch(path):detail=self.store.yard_challenge(actor,m[1])
@@ -233,9 +234,9 @@ class Gates:
                     elif m:=yard.RECEIPT.fullmatch(path):detail=self.store.yard_treatment(actor,m[1])
                     elif m:=yard.DRILL_RESULT.fullmatch(path):detail=self.store.yard_drill(actor,m[1])
                 except ValueError:
-                    return self.page(path,"Record unavailable",quarters.statusbar(summary,seal)+'<p>Record unavailable. <a href="/hall/training">Return to the yard</a></p>',404,headers,private=True)
+                    return self.page(path,"Record unavailable",quarters.statusbar(summary,seal,path=path)+'<p>Record unavailable. <a href="/hall/training">Return to the yard</a></p>',404,headers,private=True)
         body,code=yard.render(profile,state,seal,path,detail,notice)
-        return self.page(path,"Training Yard",quarters.statusbar(summary,seal)+body,status if status!=200 else code,headers,private=True)
+        return self.page(path,"Training Yard",quarters.statusbar(summary,seal,path=path)+body,status if status!=200 else code,headers,private=True)
 
     def tourney_page(self,jar,path=tourney.PATH,notice="",status=200):
         seal,headers=self.seal(jar)
@@ -243,9 +244,9 @@ class Gates:
             summary=self.store.knight_status(actor)
             match=tourney.EVENT.fullmatch(path)
             try:detail=self.store.circuit_view(actor,match[1] if match else None)
-            except ValueError:return self.page(path,"Tournament unavailable",quarters.statusbar(summary,seal)+'<p>Record unavailable. <a href="/hall/tournaments">Tournament Hall</a></p>',404,headers,private=True)
+            except ValueError:return self.page(path,"Tournament unavailable",quarters.statusbar(summary,seal,path=path)+'<p>Record unavailable. <a href="/hall/tournaments">Tournament Hall</a></p>',404,headers,private=True)
         body,code=tourney.render(detail,seal,path,notice)
-        return self.page(path,"Tournament Hall",quarters.statusbar(summary,seal)+body,status if status!=200 else code,headers,private=True)
+        return self.page(path,"Tournament Hall",quarters.statusbar(summary,seal,path=path)+body,status if status!=200 else code,headers,private=True)
 
     def honour_page(self,jar,path=honour.PATH,notice="",status=200):
         seal,headers=self.seal(jar)
@@ -265,7 +266,7 @@ class Gates:
                     detail=self.store.circuit_extras(actor)
                     detail["names"]=self.store.circuit_view(actor)["names"]
         body,code=honour.render(summary,detail,seal,path,notice)
-        return self.page(path,"Hall of Honours",quarters.statusbar(summary,seal)+body,status if status!=200 else code,headers,private=True)
+        return self.page(path,"Hall of Honours",quarters.statusbar(summary,seal,path=path)+body,status if status!=200 else code,headers,private=True)
 
     def council_page(self,jar,path=council.PATH,notice="",status=200):
         account=self.store.session_account(jar.get(SESSION,""))

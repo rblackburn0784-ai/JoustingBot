@@ -5,6 +5,7 @@ from services.economy_rules import STARTER,UNLOCKS
 from services.evolution import PRESETS
 from services.shared_gameplay import HORSE_SLOTS,GameplayError
 from web_preview.site import esc,image
+from web_preview.realm import gear_icon
 from web_preview.knight_quarters import hidden
 from web_preview.royal_stables import horse_id,coat_of
 
@@ -72,7 +73,7 @@ def item_card(item,profile,state,seal,*,slot=None,horse=None,current=None):
     status,owned,eligible,cost,req=availability(item.key,profile,state)
     equipped=current==item.key
     note="Equipped" if equipped else status
-    body=f'<article class="parchment gear-item"><p class="eyebrow">{esc(note)}</p><h3>{esc(item.name)}</h3><p>{esc(item.description)}</p>'
+    body=f'<article class="parchment gear-item"><div class="equipment-emblem">{gear_icon(item.slot)}</div><p class="eyebrow">{esc(note)}</p><h3>{esc(item.name)}</h3><p>{esc(item.description)}</p>'
     body+=mod_table(item,ITEMS.get(current))
     if req:body+=f'<p class="gear-requirement">{esc(req)} · {cost} gold</p>'
     if slot and owned:
@@ -83,12 +84,12 @@ def item_card(item,profile,state,seal,*,slot=None,horse=None,current=None):
 
 def slots(gear,horse=None):
     selected=[s for s in SLOTS if (s in HORSE_SLOTS)==(horse is not None)]
-    return '<div class="gear-slots">'+"".join(f'<a class="iron-link" href="{hpath(horse,s) if horse is not None else PATH+"/slot/"+s}"><small>{esc(NAMES[s])}</small><strong>{esc(title(gear.get(s,STARTER[s])))}</strong><span>Inspect ›</span></a>' for s in selected)+"</div>"
+    return '<div class="gear-slots">'+"".join(f'<a class="iron-link" href="{hpath(horse,s) if horse is not None else PATH+"/slot/"+s}">{gear_icon(s)}<small>{esc(NAMES[s])}</small><strong>{esc(title(gear.get(s,STARTER[s])))}</strong><span>Inspect ›</span></a>' for s in selected)+"</div>"
 
 def render(profile,state,presets,seal,path,notice=""):
     message=f'<p class="decree" role="status">{esc(notice)}</p>' if notice else ""
     if not profile:return heading("Royal Armoury","Equip your knight for the lists.")+message+'<section class="parchment knight-panel"><h2>Swear your oath first</h2><a href="/hall/knight">Create your knight</a></section>',200
-    toolbar=f'<section class="stable-toolbar"><a class="secondary" href="{PATH}">Equipment</a><a class="secondary" href="{SHOP}">Merchant</a><a class="secondary" href="{PRESET}">Loadout presets</a><span class="armoury-wallet">{profile["gold"]} gold</span></section>'
+    toolbar=f'<section class="stable-toolbar"><a class="secondary" href="{PATH}">Equipment</a><a class="secondary" href="{SHOP}">Merchant</a><a class="secondary" href="{PRESET}">Loadout presets</a></section>'
     if state["busy"]:message+='<p class="decree">Finish your active challenge before changing equipment or purchasing.</p>'
     def page(name,copy,body,art="armoury",status=200):
         return heading(name,copy,art)+toolbar+message+body,status
