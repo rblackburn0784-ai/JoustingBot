@@ -179,6 +179,11 @@ class CircuitStore(CombatStore):
             item.update(status="cancelled",cancelled_at=self._now(conn).isoformat())
             self._save(conn,item);self._audit(conn,actor,"tournament_cancelled")
 
+    def _event_pair(self,conn,actor,a,b):
+        """Lock only server-selected participants and operator in account order."""
+        for aid in sorted({actor,a,b}):self._account(conn,aid,admin=aid==actor)
+        return self._pair(conn,a,b)
+
     def next_bout(self,actor,event,pairing_id):
         pid=uid(pairing_id)
         with self.transaction() as conn:
@@ -193,8 +198,7 @@ class CircuitStore(CombatStore):
             p=selection["match"];a,b=p["a"],p["b"]
             accounts=dict(conn.execute("SELECT id,account_id FROM knights WHERE id IN (%s,%s)",(a,b)).fetchall())
             if len(accounts)!=2:raise GameplayError("Rider unavailable.")
-            for aid in sorted({actor,*accounts.values()}):self._account(conn,aid,admin=aid==actor)
-            ka,kb=self._pair(conn,accounts[a],accounts[b])
+            ka,kb=self._event_pair(conn,actor,accounts[a],accounts[b])
             self._idle(conn,a);self._idle(conn,b)
             def tactics(k):
                 details=self._progression(conn,k)[2]
@@ -263,19 +267,31 @@ class CircuitStore(CombatStore):
                 conn.execute("UPDATE houses SET details=details || %s WHERE id=%s",(Jsonb({"captain":value}),row[0]))
             else:raise GameplayError("Invalid House action.")
 
-    def circuit_view(self,actor):
+    def circuit_view(self,actor,event_id=None):
         with self.transaction() as conn:
             realm=self._realm(conn)
             account=self._account(conn,actor)
             kidrow=conn.execute("SELECT id FROM knights WHERE account_id=%s",(actor,)).fetchone()
             kid=kidrow[0] if kidrow else None
-            row=conn.execute("SELECT status,details FROM tournaments WHERE realm_id=%s AND status IN ('registration','active')",(realm,)).fetchone()
+            if event_id is None:
+                row=conn.execute("SELECT status,details FROM tournaments WHERE realm_id=%s AND status IN ('registration','active')",(realm,)).fetchone()
+            else:
+                row=conn.execute("SELECT status,details FROM tournaments WHERE realm_id=%s AND id=%s",(realm,uid(event_id))).fetchone()
+                if not row:raise GameplayError("Tournament unavailable.")
             event=None
             if row:
                 event={**row[1],"status":"running" if row[0]=="active" else row[0]}
                 event.pop("seed",None)
+                event.pop("created_by",None)
+                scores={str(mid):(j["a"]["score"],j["b"]["score"]) for mid,j in conn.execute("""SELECT b.id,m.result
+                    FROM tournament_bouts b JOIN matches m ON m.id=b.match_id AND m.realm_id=b.realm_id
+                    JOIN match_participants a ON a.match_id=m.id AND a.seat='a' AND a.knight_id=b.red_id
+                    JOIN match_participants z ON z.match_id=m.id AND z.seat='b' AND z.knight_id=b.blue_id
+                    WHERE b.tournament_id=%s AND b.realm_id=%s AND m.mode='tournament'""",(uid(event["id"]),realm))}
                 for rnd in event["rounds"]:
-                    for p in rnd:p.pop("seed",None)
+                    for p in rnd:
+                        p.pop("seed",None)
+                        p["score"]=scores.get(p["id"]) if p["status"]=="complete" else None
             houses=[{"id":i,"name":n,"captain":d["captain"],"members":[{"id":k,"name":name} for k,name in conn.execute(
                 "SELECT k.id,k.name FROM house_members m JOIN knights k ON k.id=m.knight_id WHERE m.house_id=%s ORDER BY k.id",(i,))]}
                 for i,n,d in conn.execute("SELECT id,name,details FROM houses WHERE realm_id=%s AND archived_at IS NULL ORDER BY name",(realm,))]

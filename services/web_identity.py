@@ -37,9 +37,20 @@ class WebIdentity(RoyalStore):
     def _pair(self,conn,a,b):
         scoped=_web_session.get()
         if scoped is None:return super()._pair(conn,a,b)
-        if scoped[0] not in (a,b):raise IdentityError("Session unavailable")
+        if scoped[0] not in (a,b) and set(_web_pair.get())!={a,b}:raise IdentityError("Session unavailable")
         mark=_web_pair.set((a,b))
         try:return super()._pair(conn,a,b)
+        finally:_web_pair.reset(mark)
+
+    def _event_pair(self,conn,actor,a,b):
+        # Only called by next_bout after selecting the persisted next pairing.
+        # The caller cannot choose these account IDs. Keep original lock order;
+        # the operator is checked (including session and admin role) by super.
+        scoped=_web_session.get()
+        if scoped is None:return super()._event_pair(conn,actor,a,b)
+        if scoped[0]!=actor:raise IdentityError("Session unavailable")
+        mark=_web_pair.set((a,b))
+        try:return super()._event_pair(conn,actor,a,b)
         finally:_web_pair.reset(mark)
 
     def yard_state(self,actor):
