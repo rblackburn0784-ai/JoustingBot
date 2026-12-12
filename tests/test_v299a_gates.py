@@ -786,10 +786,10 @@ class GatesTests(unittest.TestCase):
         expired=gateway.issue_admin_login(self.admin)
         with self.assertRaises(IdentityError):self.store.login_admin(old)
         with self.store.transaction() as conn:
-            conn.execute("UPDATE link_tokens SET expires_at=now()-interval '1 second' WHERE digest=%s",(token_digest(expired,"admin-login"),))
+            conn.execute("UPDATE link_tokens SET created_at=now()-interval '20 minutes', expires_at=now()-interval '10 minutes' WHERE digest=%s",(token_digest(expired,"admin-login"),))
         with self.assertRaises(IdentityError):self.store.login_admin(expired)
         with self.store.transaction() as conn:
-            conn.execute("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE digest=%s",(token_digest(session,"session"),))
+            conn.execute("UPDATE sessions SET created_at=now()-interval '9 hours', expires_at=now()-interval '1 hour' WHERE digest=%s",(token_digest(session,"session"),))
         self.assertIsNone(self.store.session_account(session))
 
     def test_admin_seal_concurrent_redemption(self):
