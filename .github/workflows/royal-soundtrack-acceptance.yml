@@ -1,0 +1,22 @@
+name: Royal soundtrack acceptance
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'assets/music/royal_soundtrack.json'
+      - 'tools/royal_soundtrack_acceptance.py'
+      - '.github/workflows/royal-soundtrack-acceptance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify actual R2 tracks and covers
+        run: python -m tools.royal_soundtrack_acceptance

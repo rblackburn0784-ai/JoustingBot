@@ -1,0 +1,92 @@
+[
+  {
+    "id": "beyond_the_royal_gates",
+    "title": "Beyond the Royal Gates",
+    "file": "tracks/beyond_the_royal_gates.mp3",
+    "cover": "covers/beyond_the_royal_gates.webp"
+  },
+  {
+    "id": "royal_lists",
+    "title": "The Royal Lists",
+    "file": "tracks/royal_lists.mp3",
+    "cover": "covers/royal_lists.webp"
+  },
+  {
+    "id": "knights_rest",
+    "title": "The Knight's Rest",
+    "file": "tracks/knights_rest.mp3",
+    "cover": "covers/knights_rest.webp"
+  },
+  {
+    "id": "hammer_and_steel",
+    "title": "Hammer and Steel",
+    "file": "tracks/hammer_and_steel.mp3",
+    "cover": "covers/hammer_and_steel.webp"
+  },
+  {
+    "id": "steeds_of_the_crown",
+    "title": "Steeds of the Crown",
+    "file": "tracks/steeds_of_the_crown.mp3",
+    "cover": "covers/steeds_of_the_crown.webp"
+  },
+  {
+    "id": "making_of_a_knight",
+    "title": "The Making of a Knight",
+    "file": "tracks/making_of_a_knight.mp3",
+    "cover": "covers/making_of_a_knight.webp"
+  },
+  {
+    "id": "houses_of_honour",
+    "title": "Houses of Honour",
+    "file": "tracks/houses_of_honour.mp3",
+    "cover": "covers/houses_of_honour.webp"
+  },
+  {
+    "id": "thunder_of_the_lances",
+    "title": "Thunder of the Lances",
+    "file": "tracks/thunder_of_the_lances.mp3",
+    "cover": "covers/thunder_of_the_lances.webp"
+  },
+  {
+    "id": "for_crown_and_glory",
+    "title": "For Crown and Glory",
+    "file": "tracks/for_crown_and_glory.mp3",
+    "cover": "covers/for_crown_and_glory.webp"
+  },
+  {
+    "id": "legends_never_fade",
+    "title": "Legends Never Fade",
+    "file": "tracks/legends_never_fade.mp3",
+    "cover": "covers/legends_never_fade.webp"
+  },
+  {
+    "id": "kings_shilling",
+    "title": "The King's Shilling",
+    "file": "tracks/kings_shilling.mp3",
+    "cover": "covers/kings_shilling.webp"
+  },
+  {
+    "id": "road_to_knighthood",
+    "title": "The Road to Knighthood",
+    "file": "tracks/road_to_knighthood.mp3",
+    "cover": "covers/road_to_knighthood.webp"
+  },
+  {
+    "id": "fallen_lance",
+    "title": "The Fallen Lance",
+    "file": "tracks/fallen_lance.mp3",
+    "cover": "covers/fallen_lance.webp"
+  },
+  {
+    "id": "champions_crown",
+    "title": "The Champion's Crown",
+    "file": "tracks/champions_crown.mp3",
+    "cover": "covers/champions_crown.webp"
+  },
+  {
+    "id": "when_the_kingdom_sleeps",
+    "title": "When the Kingdom Sleeps",
+    "file": "tracks/when_the_kingdom_sleeps.mp3",
+    "cover": "covers/when_the_kingdom_sleeps.webp"
+  }
+]

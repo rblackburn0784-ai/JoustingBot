@@ -4,11 +4,19 @@ from pathlib import Path
 from threading import Thread
 from types import SimpleNamespace
 import wave
+from time import monotonic
 from playwright.sync_api import sync_playwright,expect
 from web_preview import minstrel
 from web_preview.site import Preview,Response,layout
 from web_preview.gates_server import make_server
 from web_preview.royal_gates import Reply
+
+def wait_seek(page):
+    deadline=monotonic()+10
+    while not page.locator("audio").evaluate("(a)=>!a.seeking && a.currentTime>=4.8"):
+        if monotonic()>=deadline:
+            raise AssertionError(page.locator("audio").evaluate("(a)=>({time:a.currentTime,seeking:a.seeking,duration:a.duration})"))
+        page.wait_for_timeout(50)
 
 def main():
     buffer=BytesIO()
@@ -16,9 +24,9 @@ def main():
         w.setnchannels(1);w.setsampwidth(2);w.setframerate(8000);w.writeframes(b"\0\0"*8000*20)
     data=buffer.getvalue()
     preview=Preview(strict=True)
-    collection=minstrel.Collection((minstrel.Track("one","Royal Lists","/audio/realm.mp3","/art/hero.webp"),minstrel.Track("two","Castle at Dusk","/audio/second.wav")))
+    collection=minstrel.Collection((minstrel.Track("one","Royal Lists","/audio/first.wav","/art/hero.webp"),minstrel.Track("two","Castle at Dusk","/audio/realm.mp3")))
     preview.music=collection
-    for path in ("/audio/realm.mp3","/audio/second.wav"):preview.routes[path]=Response(200,"audio/wav",data)
+    for path in ("/audio/first.wav","/audio/realm.mp3"):preview.routes[path]=Response(200,"audio/wav",data)
     for path in ("/visual/songbook","/visual/next-chamber"):
         preview.routes[path]=Response(200,"text/html; charset=utf-8",layout(path,"Songbook acceptance",'<h1>Acceptance chamber</h1><a id="chamber" href="/visual/next-chamber">Next chamber</a>',private=True,music=minstrel.panel(collection)))
     fixture=SimpleNamespace(origin="https://lists.example.test",preview=preview,get=lambda path,jar:Reply(preview.get(path)))
@@ -46,6 +54,7 @@ def main():
                 play.click();expect(play).to_have_text("Pause",timeout=10000)
                 expect(root.locator("[data-seek]")).to_be_enabled()
                 root.locator("[data-seek]").fill("5")
+                wait_seek(page)
                 play.click();expect(play).to_have_text("Play")
                 page.locator("#chamber").click()
                 expect(root.locator("[data-song]")).to_have_text("Castle at Dusk")
@@ -53,7 +62,7 @@ def main():
                 expect(root.locator("[data-mute]")).to_have_attribute("aria-pressed","true")
                 play.click();expect(play).to_have_text("Pause",timeout=10000)
                 expect(root.locator("[data-seek]")).to_be_enabled()
-                assert page.locator("audio").evaluate("(a)=>a.currentTime")>=4.8
+                wait_seek(page)
                 play.click();expect(play).to_have_text("Play")
                 root.locator("[data-repeat]").select_option("one")
                 root.locator("[data-shuffle]").click()

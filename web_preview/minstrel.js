@@ -20,15 +20,15 @@ document.querySelectorAll("[data-minstrel]").forEach(root=>{
   function clock(t){if(!Number.isFinite(t))return "—";t=Math.max(0,Math.floor(t));return Math.floor(t/60)+":"+String(t%60).padStart(2,"0");}
   function state(){
     if(signingOut||departing)return;
-    try{sessionStorage.setItem(key,JSON.stringify({id:tracks[index].id,time:pendingTime||audio.currentTime||0,
+    try{sessionStorage.setItem(key,JSON.stringify({id:tracks[index].id,time:pendingTime??audio.currentTime??0,
       playing:want,volume:Number(volume.value),muted:audio.muted,shuffle:shuffle.getAttribute("aria-pressed")==="true",
       repeat:repeat.value,expanded:!q(".minstrel-ledger").hidden,at:Date.now()}));}catch{}
   }
   function controls(){play.textContent=audio.paused?"Play":"Pause";mute.textContent=audio.muted?"Unmute":"Mute";mute.setAttribute("aria-pressed",String(audio.muted));}
   function progress(){
     const duration=audio.duration;seek.disabled=!Number.isFinite(duration)||duration<=0;
-    seek.max=String(seek.disabled?1:duration);seek.value=String(seek.disabled?0:audio.currentTime);
-    q("[data-elapsed]").textContent=clock(pendingTime||audio.currentTime);q("[data-duration]").textContent=clock(duration);
+    seek.max=String(seek.disabled?1:duration);if(!seek.disabled)seek.value=String(pendingTime??audio.currentTime);
+    q("[data-elapsed]").textContent=clock(pendingTime??audio.currentTime);q("[data-duration]").textContent=clock(duration);
   }
   function expanded(open){q(".minstrel-ledger").hidden=!open;q("[data-expand]").setAttribute("aria-expanded",String(open));}
   async function start(){
@@ -38,7 +38,7 @@ document.querySelectorAll("[data-minstrel]").forEach(root=>{
   }
   function load(n,autoplay=false,time=0){
     audio.pause();want=autoplay;index=(n+tracks.length)%tracks.length;
-    pendingTime=time;const t=tracks[index];select.value=t.id;q("[data-song]").textContent=t.title;
+    pendingTime=time>0?time:null;const t=tracks[index];select.value=t.id;q("[data-song]").textContent=t.title;
     q("[data-title]").textContent=t.title;q("[data-artist]").textContent=t.artist;
     cover.hidden=true;fallback.hidden=false;cover.removeAttribute("src");
     if(t.cover){cover.src=t.cover;cover.alt=t.title+" cover artwork";}
@@ -55,7 +55,14 @@ document.querySelectorAll("[data-minstrel]").forEach(root=>{
   }
   cover.addEventListener("load",()=>{if(cover.naturalWidth){cover.hidden=false;fallback.hidden=true;}});
   cover.addEventListener("error",()=>{cover.hidden=true;fallback.hidden=false;});
-  audio.addEventListener("loadedmetadata",()=>{if(pendingTime){try{audio.currentTime=Math.min(pendingTime,Math.max(0,audio.duration-.1));}catch{}pendingTime=0;}progress();state();});
+  function applySeek(target){
+    pendingTime=target;
+    try{audio.currentTime=target;if(!audio.seeking)pendingTime=null;}
+    catch{status("Seeking is unavailable for this track.");pendingTime=null;}
+    progress();state();
+  }
+  audio.addEventListener("loadedmetadata",()=>{if(pendingTime!==null)applySeek(Math.min(pendingTime,Math.max(0,audio.duration-.1)));progress();state();});
+  audio.addEventListener("seeked",()=>{pendingTime=null;progress();state();});
   audio.addEventListener("timeupdate",()=>{progress();state();});
   audio.addEventListener("playing",()=>{want=true;controls();status("");state();});
   audio.addEventListener("pause",()=>{controls();});
@@ -66,7 +73,7 @@ document.querySelectorAll("[data-minstrel]").forEach(root=>{
   q("[data-next]").addEventListener("click",()=>next());
   q("[data-expand]").addEventListener("click",()=>{expanded(q(".minstrel-ledger").hidden);state();});
   select.addEventListener("change",()=>load(tracks.findIndex(t=>t.id===select.value),want));
-  seek.addEventListener("input",()=>{if(!seek.disabled){pendingTime=0;audio.currentTime=Number(seek.value);progress();state();}});
+  seek.addEventListener("input",()=>{if(!seek.disabled){applySeek(Number(seek.value));}});
   volume.addEventListener("input",()=>{audio.volume=Number(volume.value);state();});
   mute.addEventListener("click",()=>{audio.muted=!audio.muted;controls();state();});
   shuffle.addEventListener("click",()=>{shuffle.setAttribute("aria-pressed",String(shuffle.getAttribute("aria-pressed")!=="true"));state();});
