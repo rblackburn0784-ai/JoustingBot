@@ -849,6 +849,60 @@ class GatesTests(unittest.TestCase):
         with self.store.transaction() as conn:
             conn.execute("UPDATE accounts SET role='player' WHERE id=%s",(self.admin,))
         with self.assertRaises(IdentityError):self.store.login_owner("101","101",PW)
+    def test_verified_discord_oauth_existing_accounts_only(self):
+        self.assertEqual(self.store.owner_exists("101"),True)
+        self.app.owner_id="101"
+        normal=self.store.resolve_discord(102)
+        token,account=self.store.login_verified_discord("101",owner_id="101")
+        self.assertEqual(account.id,self.admin)
+        self.assertEqual(account.role,"admin")
+        self.assertIsNone(account.player_id)
+        self.assertIsNone(self.store.knight_id(self.admin))
+        self.assertEqual(self.store.session_account(token).id,self.admin)
+        token,account=self.store.login_verified_discord("102",owner_id="101")
+        self.assertEqual(account.id,normal.id)
+        self.assertEqual(account.role,"player")
+        with self.assertRaises(IdentityError):self.store.login_verified_discord("103",owner_id="101")
+        with self.assertRaises(IdentityError):self.store.login_verified_discord("102",owner_id="102")
+        self.store.set_suspended(self.admin,normal.id,True)
+        with self.assertRaises(IdentityError):self.store.login_verified_discord("102",owner_id="101")
+
+    def test_discord_callback_http(self):
+        from web_preview.discord_oauth import Flow,Config,EXCHANGE,BIND
+        from urllib.parse import urlsplit,parse_qs
+        from http.cookies import SimpleCookie
+        cfg=Config("12345","test-secret-not-real",ORIGIN+"/auth/discord/callback")
+        self.app.oauth=Flow(cfg,request=lambda url,**kw:{"access_token":"fake","token_type":"Bearer","scope":"identify"} if url==EXCHANGE else {"id":"101"})
+        self.app.owner_id="101"
+        self.assertIn(b"Sign in with Discord",self.request("GET","/login")[2])
+        # OAuth's temporary binding cookie must be Lax for the external redirect;
+        # the ordinary session and CSRF cookies remain Strict.
+        conn=HTTPConnection("127.0.0.1",self.server.server_port,timeout=10)
+        try:
+            conn.request("GET","/auth/discord",headers={"Host":"lists.example.test"})
+            r=conn.getresponse();r.read()
+            self.assertEqual(r.status,303)
+            state=parse_qs(urlsplit(r.getheader("Location")).query)["state"][0]
+            binding=SimpleCookie();binding.load(r.getheader("Set-Cookie"))
+            self.assertEqual(binding[BIND]["samesite"],"Lax")
+            self.assertTrue(binding[BIND]["secure"])
+            self.jar[BIND]=binding[BIND].value
+        finally:conn.close()
+        conn=HTTPConnection("127.0.0.1",self.server.server_port,timeout=10)
+        try:
+            conn.request("GET","/auth/discord/callback?code=test&state="+state,headers={"Host":"lists.example.test","Cookie":BIND+"="+self.jar[BIND]})
+            r=conn.getresponse();body=r.read()
+            self.assertEqual(r.status,200)
+            self.assertIn(b'href="/hall/council"',body)
+            for k,v in r.getheaders():
+                if k.lower()=="set-cookie":
+                    c=SimpleCookie();c.load(v)
+                    if SESSION in c:
+                        self.assertEqual(c[SESSION]["samesite"],"Strict")
+                        self.jar[SESSION]=c[SESSION].value
+        finally:conn.close()
+        self.assertEqual(self.request("GET","/hall/council")[0],200)
+        self.assertIsNone(self.store.session_account(self.jar[SESSION]).player_id)
 
 class IngressTests(unittest.TestCase):
     def test_default_listener_accepts_ipv4_and_ipv6(self):
@@ -866,7 +920,7 @@ class IngressTests(unittest.TestCase):
                         conn.request("GET","/healthz")
                         response=conn.getresponse()
                         self.assertEqual(response.status,200)
-                        self.assertIn(b"2.9.9l1",response.read())
+                        self.assertIn(b"2.9.9l2",response.read())
                     finally:conn.close()
         finally:
             server.shutdown();server.server_close();thread.join()

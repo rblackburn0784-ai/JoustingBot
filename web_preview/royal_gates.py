@@ -22,7 +22,7 @@ from web_preview import cinematic
 from web_preview import tournament_hall as tourney
 from web_preview import hall_of_honours as honour
 from web_preview import royal_council as council
-from web_preview import realm,minstrel
+from web_preview import realm,minstrel,discord_oauth
 from services.account_security import new_token,canonical_player_id
 
 SESSION="__Host-lists_session"
@@ -80,9 +80,11 @@ class Reply:
     headers:tuple=()
 
 class Gates:
-    def __init__(self,preview,store,origin,*,enabled=False,owner_id=None):
+    def __init__(self,preview,store,origin,*,enabled=False,owner_id=None,oauth=None):
         self.preview=preview;self.store=store;self.origin=origin_check(origin);self.enabled=enabled
         self.owner_id=canonical_discord_id(owner_id) if owner_id else None
+        self.oauth=oauth
+        self.oauth_throttle=Throttle()
         self.throttle=Throttle()
         self.play_throttle=Throttle()
         self.cinematic_cache=cinematic.MediaCache()
@@ -99,6 +101,28 @@ class Gates:
         if TOKEN.fullmatch(old):return old,()
         token=new_token()
         return token,(("Set-Cookie",cookie(CSRF,token,3600)),)
+
+    def discord_start(self,jar):
+        if not self.enabled or not self.oauth:return self.page("/login","Discord sign-in unavailable",'<p>Discord sign-in has not been configured.</p><a href="/login">Return to login</a>',503)
+        if not self.oauth_throttle.allow("discord-start"):return self.page("/login","Try again",'<p>Too many sign-in attempts. Try again in five minutes.</p>',429)
+        try:url,binding=self.oauth.start(jar.get(discord_oauth.BIND,""))
+        except ValueError:return self.page("/login","Try again",'<p>Unable to begin Discord sign-in.</p>',429)
+        return self.redirect(url,(("Set-Cookie",discord_oauth.bind_cookie(binding,300)),))
+
+    def discord_callback(self,query,jar):
+        clear=(("Set-Cookie",discord_oauth.bind_cookie()),)
+        if not self.enabled or not self.oauth:return self.page("/login","Discord sign-in unavailable",'<p>Discord sign-in unavailable.</p><a href="/login">Return to login</a>',503,clear)
+        try:
+            identity=self.oauth.complete(query,jar.get(discord_oauth.BIND,""))
+            token,account=self.store.login_verified_discord(identity,owner_id=self.owner_id)
+        except (IdentityError,ValueError):
+            return self.page("/login","Discord sign-in not completed",'<p>Sign in again with your existing approved Discord account. Invitation-only access remains in force.</p><a href="/auth/discord">Try Discord sign-in again</a> · <a href="/login">Other login methods</a>',403,clear)
+        self.store.logout(jar.get(SESSION,""))
+        destination="/hall/council" if account.role=="admin" else "/hall"
+        # Serve a same-origin landing page after the cross-site callback.
+        # SameSite=Strict session cookies will then work on the next click.
+        headers=clear+(("Set-Cookie",cookie(SESSION,token,604800)),("Set-Cookie",cookie(CSRF,new_token(),3600)))
+        return self.page("/login","Discord identity verified",'<section class="parchment knight-panel"><h1>Discord identity verified</h1><p>Your existing account has been authenticated.</p><a class="primary" href="'+destination+'">Continue to '+("the Royal Council" if account.role=="admin" else "the Great Hall")+' ›</a></section>',200,headers)
 
     def form(self,path,jar,notice="",status=200):
         seal,headers=self.seal(jar)
@@ -142,6 +166,8 @@ class Gates:
         if self.owner_id and path in ("/login","/admin-login"):
             links+=' · <a href="/admin-password">Owner password login</a>'
         body=(f'<p role="status" class="decree">{esc(notice)}</p>' if notice else "")+f'<form method="post" action="{path}">{fields}<button class="royal-button" type="submit">{action}</button></form><p class="registry-links">{links}</p>'
+        if self.oauth and path in ("/login","/admin-login","/admin-password","/admin-setup"):
+            body='<p><a class="primary" href="/auth/discord">Sign in with Discord</a></p><p>Use your existing Discord account. No Player ID or linking seal required.</p>'+body
         return self.page(path,title,panel(title,copy,body),status,headers)
 
     def get(self,path,jar):

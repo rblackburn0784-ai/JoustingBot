@@ -7,7 +7,8 @@ from threading import BoundedSemaphore
 from web_preview.server import Handler,CSP
 from web_preview.site import Preview,Response
 from web_preview.royal_gates import Gates,Reply,cookies
-from web_preview import minstrel
+from web_preview import minstrel,discord_oauth
+from urllib.parse import urlsplit
 
 AUTH_CSP=(CSP+"; media-src 'self'").replace("form-action 'none'","form-action 'self'; script-src 'self'")
 
@@ -16,11 +17,18 @@ class GatesHandler(Handler):
         try:
             app=self.server.gates
             if self.path=="/healthz" and not post:
-                self.deliver(Reply(Response(200,"application/json",json.dumps({"status":"ok","version":"2.9.9l1","gameplay":bool(getattr(app,"enabled",False)),"invitation_only":True}).encode())),head);return
+                self.deliver(Reply(Response(200,"application/json",json.dumps({"status":"ok","version":"2.9.9l2","gameplay":bool(getattr(app,"enabled",False)),"invitation_only":True}).encode())),head);return
             if self.headers.get("Host")!=app.origin.removeprefix("https://"):
                 self.deliver(Reply(Response(403,"text/plain",b"Unknown host")),head);return
             jar=cookies(self.headers.get("Cookie"))
-            if post:
+            route=urlsplit(self.path)
+            if route.path in (discord_oauth.START,discord_oauth.CALLBACK):
+                if post or head or len(self.path)>4608 or route.fragment or route.netloc or route.scheme:
+                    reply=Reply(Response(405,"text/plain",b"Action unavailable"))
+                elif route.path==discord_oauth.START:
+                    reply=app.discord_start(jar) if not route.query else Reply(Response(400,"text/plain",b"Invalid request"))
+                else:reply=app.discord_callback(route.query,jar)
+            elif post:
                 if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length",[]))!=1:
                     self.deliver(Reply(Response(400,"text/plain",b"Invalid request")));return
                 raw=self.headers.get("Content-Length","")
@@ -102,8 +110,14 @@ def run(env,port):
         from services.identity import canonical_discord_id
         owner=canonical_discord_id(owner)
         logging.info("Configured owner already provisioned as active administrator: %s",store.owner_exists(owner))
+    oauth=None
+    try:
+        cfg=discord_oauth.config(env,origin)
+        if cfg:oauth=discord_oauth.Flow(cfg)
+    except ValueError:logging.warning("Discord OAuth configuration incomplete; existing logins remain available")
+    logging.info("Discord OAuth configured: %s",bool(oauth))
     gates=Gates(Preview(strict=env.get("JOUST_REQUIRE_FULL_ART")=="true",music_env=env),store,origin,
-        enabled=env.get("JOUST_WEB_ACCOUNTS_ENABLED")=="true",owner_id=owner)
+        enabled=env.get("JOUST_WEB_ACCOUNTS_ENABLED")=="true",owner_id=owner,oauth=oauth)
     with make_server(port,gates) as server:
-        logging.info("Grand Lists Owner Access 2.9.9l1 listening on port %s; accounts=%s; private combat enabled",server.server_port,gates.enabled)
+        logging.info("Grand Lists Discord OAuth 2.9.9l2 listening on port %s; accounts=%s; private combat enabled",server.server_port,gates.enabled)
         server.serve_forever()

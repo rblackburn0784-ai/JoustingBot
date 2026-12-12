@@ -1,3 +1,9 @@
+## v2.9.9l2 — Discord OAuth login
+
+Existing verified Discord accounts can sign in directly, including the administrator, without a Player ID or linking seal. [Setup guide](docs/website-v299l2.md).
+
+---
+
 ## v2.9.9l1 — Permanent Owner Access
 
 Configured Discord owner can sign in directly with their Discord ID and private passphrase. First-time enrollment uses a verified one-use seal on the existing admin account. See [owner access](docs/website-v299l1.md).

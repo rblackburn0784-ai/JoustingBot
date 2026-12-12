@@ -215,6 +215,23 @@ class WebIdentity(RoyalStore):
             self._audit(conn,account.id,"owner_password_enrolled",account.id)
         return token
 
+    def login_verified_discord(self,verified_discord_id,*,owner_id=None):
+        """Only call after server-side OAuth identity verification.
+        Existing active accounts only; no creation, linking or role grants.
+        """
+        identity=canonical_discord_id(verified_discord_id)
+        token=new_token()
+        with self.transaction() as conn:
+            row=conn.execute("SELECT id FROM accounts WHERE discord_id=%s",(identity,)).fetchone()
+            if not row:raise IdentityError("Existing invited account required")
+            account=self._account(conn,row[0])
+            if account.discord_id!=identity:raise IdentityError("Account unavailable")
+            if owner_id and identity==owner_id and account.role!="admin":
+                raise IdentityError("Owner role not provisioned")
+            conn.execute("INSERT INTO sessions(digest,account_id,expires_at) VALUES (%s,%s,clock_timestamp()+interval '7 days')",(token_digest(token,"session"),account.id))
+            if account.role=="admin":self._audit(conn,account.id,"admin_discord_oauth_login",account.id)
+        return token,account
+
     def login_owner(self,owner_id,discord_id,password):
         """Direct sign-in by Discord ID and existing passphrase; no seal needed."""
         owner=canonical_discord_id(owner_id)
