@@ -1,3 +1,9 @@
+## v2.9.9k1 — The Minstrel's Collection
+
+Optional R2-hosted soundtrack catalogue, album covers, songbook controls and same-tab playback resume. See [Minstrel setup](docs/website-v299k1.md). No audio is bundled, and the player is hidden until configured.
+
+---
+
 ## v2.9.9k — Medieval Immersion & Visual Polish
 
 Illustrated Great Hall, active chamber navigation, visual loadout cards, compact medieval layouts and optional local soundtrack foundation. No gameplay changes.

@@ -22,7 +22,7 @@ from web_preview import cinematic
 from web_preview import tournament_hall as tourney
 from web_preview import hall_of_honours as honour
 from web_preview import royal_council as council
-from web_preview import realm
+from web_preview import realm,minstrel
 from services.account_security import new_token,canonical_player_id
 
 SESSION="__Host-lists_session"
@@ -87,7 +87,8 @@ class Gates:
         self.cinematic_cache=cinematic.MediaCache()
 
     def page(self,path,title,body,status=200,headers=(),*,private=False):
-        return Reply(Response(status,"text/html; charset=utf-8",layout(path,title,body,private=private)),headers)
+        music=minstrel.panel(self.preview.music) if private and status<400 and (path=="/hall" or path.startswith("/hall/")) and not path.startswith("/hall/council") else ""
+        return Reply(Response(status,"text/html; charset=utf-8",layout(path,title,body,private=private,music=music)),headers)
 
     def redirect(self,path,headers=()):
         return Reply(Response(303,"text/plain; charset=utf-8",b"Continue"),(("Location",path),)+headers)
@@ -166,7 +167,7 @@ class Gates:
             link='<p>Discord: Linked. Both entrances lead to the same account.</p>' if summary["account"].discord_id else '<p>Discord: Not linked. Entirely optional.</p><a class="iron-link" href="/link-discord">Bind Discord identity</a>'
             body=f'<h2>Account Ledger</h2><p>Player ID: <strong>{name}</strong></p><p>Knight: {esc(summary["knight"] or "Not yet created")}</p>{link}<p>Account role: {esc(account.role)}</p><a href="/hall">Return to the hall</a>'
         elif path=="/hall":
-            return self.page(path,"The Great Hall",bar+realm.hall(account,status,sound="/audio/realm.mp3" in self.preview.routes),headers=headers,private=True)
+            return self.page(path,"The Great Hall",bar+realm.hall(account,status),headers=headers,private=True)
         else:
             label=path.rsplit("/",1)[1].title()
             body=f'<h2>{esc(label)}</h2><p>This chamber is being prepared. This chamber’s gameplay opens in a later release.</p><a href="/hall">Return to the hall</a>'

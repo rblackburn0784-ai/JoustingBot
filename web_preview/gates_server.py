@@ -7,6 +7,7 @@ from threading import BoundedSemaphore
 from web_preview.server import Handler,CSP
 from web_preview.site import Preview,Response
 from web_preview.royal_gates import Gates,Reply,cookies
+from web_preview import minstrel
 
 AUTH_CSP=(CSP+"; media-src 'self'").replace("form-action 'none'","form-action 'self'; script-src 'self'")
 
@@ -15,7 +16,7 @@ class GatesHandler(Handler):
         try:
             app=self.server.gates
             if self.path=="/healthz" and not post:
-                self.deliver(Reply(Response(200,"application/json",json.dumps({"status":"ok","version":"2.9.9k","gameplay":bool(getattr(app,"enabled",False)),"invitation_only":True}).encode())),head);return
+                self.deliver(Reply(Response(200,"application/json",json.dumps({"status":"ok","version":"2.9.9k1","gameplay":bool(getattr(app,"enabled",False)),"invitation_only":True}).encode())),head);return
             if self.headers.get("Host")!=app.origin.removeprefix("https://"):
                 self.deliver(Reply(Response(403,"text/plain",b"Unknown host")),head);return
             jar=cookies(self.headers.get("Cookie"))
@@ -26,9 +27,13 @@ class GatesHandler(Handler):
                 if not raw.isascii() or not raw.isdigit() or len(raw)>4 or int(raw)>4096:
                     self.deliver(Reply(Response(413,"text/plain",b"Request too large")));return
                 reply=app.post(self.path,jar,self.headers.get("Origin"),self.headers.get("Content-Type"),self.rfile.read(int(raw)))
-            elif self.path in ("/static/seal.js","/static/knight.js","/static/stable.js","/static/cinematic.js"):
+            elif self.path in ("/static/seal.js","/static/knight.js","/static/stable.js","/static/cinematic.js","/static/minstrel.js"):
                 from web_preview.site import ROOT
                 reply=Reply(Response(200,"text/javascript; charset=utf-8",(ROOT/self.path.rsplit("/",1)[1]).read_bytes(),"public, max-age=3600"))
+            elif self.path=="/audio/realm.mp3" and self.path in app.preview.routes:
+                r=app.preview.routes[self.path]
+                code,data,headers=minstrel.range_bytes(r.body,self.headers.get("Range"))
+                reply=Reply(Response(code,r.content_type,data,r.cache),headers)
             else:reply=app.get(self.path,jar)
             self.deliver(reply,head)
         except Exception as exc:
@@ -38,8 +43,9 @@ class GatesHandler(Handler):
     def deliver(self,reply,head=False):
         r=reply.response
         self.send_response(r.status)
+        collection=getattr(getattr(self.server.gates,"preview",None),"music",minstrel.Collection())
         for k,v in (("Content-Type",r.content_type),("Content-Length",str(len(r.body))),
-            ("Cache-Control",r.cache),("Content-Security-Policy",AUTH_CSP),
+            ("Cache-Control",r.cache),("Content-Security-Policy",minstrel.policy(AUTH_CSP,collection)),
             ("Referrer-Policy","no-referrer"),("X-Content-Type-Options","nosniff"),
             ("X-Frame-Options","DENY"),("Strict-Transport-Security","max-age=31536000"),
             ("Permissions-Policy","camera=(), microphone=(), geolocation=()"),
@@ -90,8 +96,8 @@ def run(env,port):
     from web_preview.royal_gates import origin_check
     origin_check(origin)
     initialize(dsn);prepare_artwork(env)
-    gates=Gates(Preview(strict=env.get("JOUST_REQUIRE_FULL_ART")=="true"),WebIdentity(dsn),origin,
+    gates=Gates(Preview(strict=env.get("JOUST_REQUIRE_FULL_ART")=="true",music_env=env),WebIdentity(dsn),origin,
         enabled=env.get("JOUST_WEB_ACCOUNTS_ENABLED")=="true")
     with make_server(port,gates) as server:
-        logging.info("Medieval Immersion 2.9.9k listening on port %s; accounts=%s; private combat enabled",server.server_port,gates.enabled)
+        logging.info("Minstrel's Collection 2.9.9k1 listening on port %s; accounts=%s; private combat enabled",server.server_port,gates.enabled)
         server.serve_forever()

@@ -736,7 +736,7 @@ class IngressTests(unittest.TestCase):
                         conn.request("GET","/healthz")
                         response=conn.getresponse()
                         self.assertEqual(response.status,200)
-                        self.assertIn(b"2.9.9k",response.read())
+                        self.assertIn(b"2.9.9k1",response.read())
                     finally:conn.close()
         finally:
             server.shutdown();server.server_close();thread.join()

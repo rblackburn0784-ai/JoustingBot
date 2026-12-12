@@ -1,0 +1,14 @@
+[
+  {
+    "id": "royal_lists",
+    "title": "The Royal Lists",
+    "file": "tracks/royal_lists.mp3",
+    "cover": "covers/royal_lists.webp"
+  },
+  {
+    "id": "castle_at_dusk",
+    "title": "Castle at Dusk",
+    "file": "tracks/castle_at_dusk.mp3",
+    "cover": "covers/castle_at_dusk.webp"
+  }
+]
