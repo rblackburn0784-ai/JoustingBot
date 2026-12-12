@@ -29,5 +29,16 @@ def main():
         results=list(pool.map(lambda job:check(*job),jobs))
     for _,msg in results:print(msg)
     print(f"Verified {sum(ok for ok,_ in results)}/{len(results)} media objects")
-    if not all(ok for ok,_ in results):raise SystemExit("Soundtrack paths or content headers need correction")
+    if not all(ok for ok,_ in results):
+        alternatives={
+            "royal_lists":["the_royal_lists","royal_list","royal-lists"],
+            "steeds_of_the_crown":["steeds_of_crown","the_steeds_of_the_crown","steeds_of_the_king"],
+            "making_of_a_knight":["the_making_of_a_knight","making_of_knight","the_making_of_knight"],
+            "thunder_of_the_lances":["thunder_of_lances","the_thunder_of_the_lances","thunder_of_the_lance","thunder_of_lance"],
+        }
+        candidates=["tracks/"+name+".mp3" for r in rows if not results[rows.index(r)*2][0] for name in alternatives.get(r["id"],[])]
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for ok,message in pool.map(lambda path:check(path,True),candidates):
+                if ok:print("ALTERNATE FOUND",message)
+        raise SystemExit("Soundtrack paths or content headers need correction")
 if __name__=="__main__":main()
