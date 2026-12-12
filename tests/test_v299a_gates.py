@@ -719,6 +719,27 @@ class GatesTests(unittest.TestCase):
         self.assertEqual(self.request("GET","/audio/realm.mp3")[0],404)
         self.assertEqual(self.store.profile(player)["gold"],0)
 
+    def test_minstrel_authenticated_chambers_and_public_exclusion(self):
+        import json
+        from web_preview import minstrel
+        bucket="https://pub-"+"a"*32+".r2.dev"
+        self.app.preview.music=minstrel.load({"JOUST_MUSIC_BASE_URL":bucket,
+            "JOUST_MUSIC_CATALOGUE":json.dumps([{"id":"royal","title":"Royal Lists","file":"tracks/royal.mp3"}])})
+        self.yard_player("minstrel_rider")
+        self.assertNotIn(b"data-minstrel",self.request("GET","/")[2])
+        self.assertNotIn(b"data-minstrel",self.request("GET","/login")[2])
+        self.assertEqual(self.post("/login",player_id="minstrel_rider",password=PW)[0],303)
+        for path in ("/hall","/hall/knight","/hall/training","/hall/honours"):
+            status,headers,body=self.request("GET",path)
+            self.assertEqual(status,200)
+            self.assertEqual(body.count(b"data-minstrel "),1)
+            self.assertIn(b"/static/minstrel.js",body)
+            self.assertIn("media-src 'self' "+bucket,headers["Content-Security-Policy"])
+        self.assertNotIn(b"data-minstrel",self.request("GET","/account")[2])
+        self.assertEqual(self.request("GET","/static/minstrel.js")[0],200)
+        self.jar={}
+        self.tournament_admin_login()
+        self.assertNotIn(b"data-minstrel",self.request("GET","/hall/council")[2])
 
 class IngressTests(unittest.TestCase):
     def test_default_listener_accepts_ipv4_and_ipv6(self):
