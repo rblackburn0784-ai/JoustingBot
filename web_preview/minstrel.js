@@ -1,0 +1,78 @@
+/* Same-tab soundtrack preferences and playhead; no gameplay requests. */
+document.querySelectorAll("[data-minstrel]").forEach(root=>{
+  const q=s=>root.querySelector(s), tracks=JSON.parse(root.dataset.tracks);
+  if(!tracks.length)return;
+  const audio=q("audio"), play=q("[data-play]"), select=q("[data-track]"), seek=q("[data-seek]");
+  const volume=q("[data-volume]"), mute=q("[data-mute]"), shuffle=q("[data-shuffle]"), repeat=q("[data-repeat]");
+  const cover=q("[data-cover]"), fallback=q("[data-art-fallback]"), message=q("[data-music-status]");
+  const key="grand-lists-minstrel-v1";
+  let saved={};try{saved=JSON.parse(sessionStorage.getItem(key)||"{}")||{};}catch{}
+  const clamp=(n,min,max,d)=>Number.isFinite(n)?Math.min(max,Math.max(min,n)):d;
+  let index=Math.max(0,tracks.findIndex(t=>t.id===saved.id)), want=false, departing=false, signingOut=false;
+  let pendingTime=clamp(saved.time,0,86400,0);
+  const fresh=Number.isFinite(saved.at)&&Date.now()-saved.at>=0&&Date.now()-saved.at<900000;
+  if(!fresh||!tracks.some(t=>t.id===saved.id))pendingTime=0;
+  volume.value=String(clamp(saved.volume,0,1,.35));audio.volume=Number(volume.value);audio.muted=saved.muted===true;
+  shuffle.setAttribute("aria-pressed",String(saved.shuffle===true));
+  repeat.value=["all","one","off"].includes(saved.repeat)?saved.repeat:"all";
+  for(const t of tracks){const o=document.createElement("option");o.value=t.id;o.textContent=t.title;select.append(o);}
+  function status(s){message.textContent=s;}
+  function clock(t){if(!Number.isFinite(t))return "—";t=Math.max(0,Math.floor(t));return Math.floor(t/60)+":"+String(t%60).padStart(2,"0");}
+  function state(){
+    if(signingOut||departing)return;
+    try{sessionStorage.setItem(key,JSON.stringify({id:tracks[index].id,time:pendingTime||audio.currentTime||0,
+      playing:want,volume:Number(volume.value),muted:audio.muted,shuffle:shuffle.getAttribute("aria-pressed")==="true",
+      repeat:repeat.value,expanded:!q(".minstrel-ledger").hidden,at:Date.now()}));}catch{}
+  }
+  function controls(){play.textContent=audio.paused?"Play":"Pause";mute.textContent=audio.muted?"Unmute":"Mute";mute.setAttribute("aria-pressed",String(audio.muted));}
+  function progress(){
+    const duration=audio.duration;seek.disabled=!Number.isFinite(duration)||duration<=0;
+    seek.max=String(seek.disabled?1:duration);seek.value=String(seek.disabled?0:audio.currentTime);
+    q("[data-elapsed]").textContent=clock(pendingTime||audio.currentTime);q("[data-duration]").textContent=clock(duration);
+  }
+  function expanded(open){q(".minstrel-ledger").hidden=!open;q("[data-expand]").setAttribute("aria-expanded",String(open));}
+  async function start(){
+    want=true;status("");state();
+    try{await audio.play();}
+    catch(err){if(departing||!want||err.name==="AbortError")return;want=false;controls();status("Press Play to begin or resume the music.");state();}
+  }
+  function load(n,autoplay=false,time=0){
+    audio.pause();want=autoplay;index=(n+tracks.length)%tracks.length;
+    pendingTime=time;const t=tracks[index];select.value=t.id;q("[data-song]").textContent=t.title;
+    q("[data-title]").textContent=t.title;q("[data-artist]").textContent=t.artist;
+    cover.hidden=true;fallback.hidden=false;cover.removeAttribute("src");
+    if(t.cover){cover.src=t.cover;cover.alt=t.title+" cover artwork";}
+    audio.src=t.src;audio.preload="none";controls();progress();status("");state();
+    if(autoplay)start();
+  }
+  function next(auto=false){
+    if(auto&&repeat.value==="one"){audio.currentTime=0;start();return;}
+    if(auto&&index===tracks.length-1&&repeat.value==="off"){want=false;controls();state();return;}
+    if(shuffle.getAttribute("aria-pressed")==="true"&&tracks.length>1){
+      let n=Math.floor(Math.random()*(tracks.length-1));if(n>=index)n++;load(n,auto||want);return;
+    }
+    load(index+1,auto||want);
+  }
+  cover.addEventListener("load",()=>{if(cover.naturalWidth){cover.hidden=false;fallback.hidden=true;}});
+  cover.addEventListener("error",()=>{cover.hidden=true;fallback.hidden=false;});
+  audio.addEventListener("loadedmetadata",()=>{if(pendingTime){try{audio.currentTime=Math.min(pendingTime,Math.max(0,audio.duration-.1));}catch{}pendingTime=0;}progress();state();});
+  audio.addEventListener("timeupdate",()=>{progress();state();});
+  audio.addEventListener("playing",()=>{want=true;controls();status("");state();});
+  audio.addEventListener("pause",()=>{controls();});
+  audio.addEventListener("ended",()=>next(true));
+  audio.addEventListener("error",()=>{want=false;controls();status("This track is unavailable. Choose another or retry Play.");state();});
+  play.addEventListener("click",()=>{if(audio.paused){if(audio.error){const t=audio.currentTime;load(index,true,t);}else start();}else{want=false;audio.pause();state();}});
+  q("[data-prev]").addEventListener("click",()=>load(index-1,want));
+  q("[data-next]").addEventListener("click",()=>next());
+  q("[data-expand]").addEventListener("click",()=>{expanded(q(".minstrel-ledger").hidden);state();});
+  select.addEventListener("change",()=>load(tracks.findIndex(t=>t.id===select.value),want));
+  seek.addEventListener("input",()=>{if(!seek.disabled){pendingTime=0;audio.currentTime=Number(seek.value);progress();state();}});
+  volume.addEventListener("input",()=>{audio.volume=Number(volume.value);state();});
+  mute.addEventListener("click",()=>{audio.muted=!audio.muted;controls();state();});
+  shuffle.addEventListener("click",()=>{shuffle.setAttribute("aria-pressed",String(shuffle.getAttribute("aria-pressed")!=="true"));state();});
+  repeat.addEventListener("change",state);
+  document.addEventListener("submit",e=>{if(e.target.getAttribute("action")==="/logout"){signingOut=true;audio.pause();try{sessionStorage.removeItem(key);}catch{}}});
+  window.addEventListener("pagehide",()=>{state();departing=true;audio.pause();});
+  window.addEventListener("pageshow",e=>{if(e.persisted){departing=false;want=false;controls();state();}});
+  expanded(saved.expanded===true);root.hidden=false;load(index,fresh&&saved.playing===true,pendingTime);
+});
