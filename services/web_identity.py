@@ -182,6 +182,26 @@ class WebIdentity(RoyalStore):
                 AND (status='accepted' OR (status='pending' AND expires_at>clock_timestamp())) LIMIT 1""",(kid,kid)).fetchone())
             return {"progress":progress(realm,kid,self._history(conn,kid,realm)),"busy":busy}
 
+    def login_admin(self,seal):
+        """Exchange a Discord-issued seal for an eight-hour admin session.
+
+        Dedicated seals work for linked or Discord-only administrators. Legacy
+        web-link seals work only for an unlinked admin on the pinned gateway.
+        Failed authorization rolls back consumption. Never accept a Discord ID,
+        create an account, attach credentials or grant a role here.
+        """
+        token=new_token()
+        with self.transaction() as conn:
+            digest=token_digest(seal,"admin-login")
+            dedicated=conn.execute("SELECT 1 FROM link_tokens WHERE digest=%s AND direction='web'",(digest,)).fetchone()
+            account=self._link_account(conn,seal,"web",purpose="admin-login" if dedicated else "link")
+            if account.role!="admin" or not account.discord_id or (not dedicated and account.player_id is not None):
+                raise IdentityError("Administrator seal unavailable")
+            conn.execute("""INSERT INTO sessions(digest,account_id,expires_at)
+                VALUES (%s,%s,clock_timestamp()+interval '8 hours')""",(token_digest(token,"session"),account.id))
+            self._audit(conn,account.id,"admin_web_login",account.id)
+        return token
+
     def login(self,player_id,password):
         login=canonical_player_id(player_id)
         with self.transaction() as conn:

@@ -41,6 +41,22 @@ class RoyalStore(HonoursStore):
             self._audit(conn,account.id,"initial_admin_provisioned",account.id)
             return account.id
 
+    def issue_admin_login(self,actor):
+        """Only a verified gateway administrator may mint a dedicated login seal."""
+        token=new_token()
+        with self.transaction() as conn:
+            account=self._account(conn,actor,admin=True)
+            if not account.discord_id:raise IdentityError("Administrator seal unavailable")
+            # Separate digest purpose prevents redemption as a linking token.
+            conn.execute("""UPDATE link_tokens SET revoked_at=clock_timestamp()
+                WHERE account_id=%s AND direction='web' AND consumed_at IS NULL
+                AND revoked_at IS NULL""",(account.id,))
+            conn.execute("""INSERT INTO link_tokens(digest,account_id,direction,expires_at)
+                VALUES (%s,%s,'web',clock_timestamp()+interval '10 minutes')""",
+                (token_digest(token,"admin-login"),account.id))
+            self._audit(conn,account.id,"admin_login_seal_issued",account.id)
+        return token
+
     def admin_overview(self,actor):
         with self.transaction() as conn:
             self._account(conn,actor,admin=True)

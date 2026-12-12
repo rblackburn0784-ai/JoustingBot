@@ -23,7 +23,7 @@ class HostedQATests(unittest.TestCase):
         commands = client.tree.get_commands(guild=client.guild_scope)
         self.assertEqual([g.name for g in commands],["lists"])
         names = {c.name for c in commands[0].commands}
-        self.assertTrue({"knight","horse","train","challenge","accept","replay","link_web","link_discord"}<=names)
+        self.assertTrue({"knight","horse","train","challenge","accept","replay","link_web","link_discord","admin_web"}<=names)
         self.assertFalse(client.intents.message_content)
 
     def test_strict_inputs(self):

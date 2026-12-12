@@ -164,8 +164,8 @@ class IdentityStore:
                 (token_digest(token,"link"),account.id,direction))
         return token
 
-    def _link_account(self, conn, token, direction):
-        digest = token_digest(token, "link")
+    def _link_account(self, conn, token, direction, *, purpose="link"):
+        digest = token_digest(token, purpose)
         row = conn.execute("""SELECT account_id FROM link_tokens WHERE digest=%s
             AND direction=%s AND consumed_at IS NULL AND revoked_at IS NULL""",
             (digest,direction)).fetchone()

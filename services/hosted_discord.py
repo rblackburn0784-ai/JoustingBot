@@ -303,6 +303,10 @@ class HostedClient(discord.Client):
         async def link_web(it:discord.Interaction):
             await self._call(it,lambda actor:"Website linking token (10 minutes; keep private): "+self.store.issue_link(actor)+"\nWebsite registration is not open yet.")
 
+        @group.command(name="admin_web",description="Create a private one-use Royal Council login seal")
+        async def admin_web(it:discord.Interaction):
+            await self._call(it,lambda actor:"Royal Council login seal (10 minutes; keep private): "+self.store.issue_admin_login(actor)+"\nOpen /admin-login on the Grand Lists website. No Player ID required.")
+
         @group.command(name="link_discord",description="Redeem a token issued by your existing web account")
         async def link_discord(it:discord.Interaction,token:str):
             # Do not resolve/create a Discord account before linking.

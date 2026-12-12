@@ -16,7 +16,7 @@ class GatesHandler(Handler):
         try:
             app=self.server.gates
             if self.path=="/healthz" and not post:
-                self.deliver(Reply(Response(200,"application/json",json.dumps({"status":"ok","version":"2.9.9k1","gameplay":bool(getattr(app,"enabled",False)),"invitation_only":True}).encode())),head);return
+                self.deliver(Reply(Response(200,"application/json",json.dumps({"status":"ok","version":"2.9.9l","gameplay":bool(getattr(app,"enabled",False)),"invitation_only":True}).encode())),head);return
             if self.headers.get("Host")!=app.origin.removeprefix("https://"):
                 self.deliver(Reply(Response(403,"text/plain",b"Unknown host")),head);return
             jar=cookies(self.headers.get("Cookie"))
@@ -99,5 +99,5 @@ def run(env,port):
     gates=Gates(Preview(strict=env.get("JOUST_REQUIRE_FULL_ART")=="true",music_env=env),WebIdentity(dsn),origin,
         enabled=env.get("JOUST_WEB_ACCOUNTS_ENABLED")=="true")
     with make_server(port,gates) as server:
-        logging.info("Minstrel's Collection 2.9.9k1 listening on port %s; accounts=%s; private combat enabled",server.server_port,gates.enabled)
+        logging.info("Grand Lists Acceptance 2.9.9l listening on port %s; accounts=%s; private combat enabled",server.server_port,gates.enabled)
         server.serve_forever()

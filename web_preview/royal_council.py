@@ -33,6 +33,7 @@ def confirmation(seal,path,values,label,disabled=False):
 
 def render(d,seal,path,notice=""):
     toolbar='<section class="stable-toolbar">'+"".join(f'<a class="secondary" href="{p}">{n}</a>' for p,n in (("/hall","Great Hall"),(PATH,"Council"),(PLAYERS,"Players"),(INVITES,"Invitations"),(RESETS,"Recovery"),(AUDIT,"Audit"),(DIAG,"Diagnostics"),("/hall/tournaments","Marshal")))+'</section>'
+    toolbar+=form(seal,"/logout",{},"Sign out")
     message=f'<p class="decree" role="status">{esc(notice)}</p>' if notice else ""
     def page(title,copy,body):return heading(title,copy)+toolbar+message+body
     if path==PLAYERS or CURSOR.fullmatch(path):

@@ -1,3 +1,9 @@
+## v2.9.9l — Full Website Acceptance & Administrator Entrance
+
+Verified Discord administrator seals open the Royal Council without a Player ID or knight. Existing Discord-only administrators can use the pinned gateway's private link_web seal; newer gateways support dedicated admin_web. See [acceptance and operator guide](docs/website-v299l.md).
+
+---
+
 ## v2.9.9k1 — The Minstrel's Collection
 
 Optional R2-hosted soundtrack catalogue, album covers, songbook controls and same-tab playback resume. See [Minstrel setup](docs/website-v299k1.md). No audio is bundled, and the player is hidden until configured.

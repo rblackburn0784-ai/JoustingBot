@@ -740,6 +740,69 @@ class GatesTests(unittest.TestCase):
         self.jar={}
         self.tournament_admin_login()
         self.assertNotIn(b"data-minstrel",self.request("GET","/hall/council")[2])
+    def test_admin_discord_only_entrance_no_player_id(self):
+        from services.royal_admin import RoyalStore
+        gateway=RoyalStore(self.dsn,schema=self.schema)
+        legacy=gateway.issue_link(self.admin)
+        status,headers,body=self.request("GET","/admin-login")
+        self.assertEqual(status,200)
+        self.assertNotIn(b'name="player_id"',body)
+        self.assertNotIn(b'name="password"',body)
+        self.assertEqual(self.request("POST","/admin-login",{"seal":self.jar[CSRF],"token":legacy},origin="https://evil.test")[0],403)
+        self.assertEqual(self.post("/admin-login",token=legacy,discord_id="101")[0],400)
+        status,headers,_=self.post("/admin-login",token=legacy)
+        self.assertEqual(status,303);self.assertEqual(headers["Location"],"/hall/council")
+        account=self.store.session_account(self.jar[SESSION])
+        self.assertEqual(account.id,self.admin)
+        self.assertEqual(account.role,"admin");self.assertIsNone(account.player_id)
+        self.assertIsNone(self.store.knight_id(self.admin))
+        self.assertEqual(self.request("GET","/hall/council")[0],200)
+        self.assertIn(b'action="/logout"',self.request("GET","/hall/council")[2])
+        self.assertEqual(self.post("/logout")[0],303)
+        self.request("GET","/admin-login")
+        self.assertEqual(self.post("/admin-login",token=legacy)[0],400)
+        self.assertEqual(self.post("/admin-login",token="101")[0],400)
+        self.assertEqual(self.request("GET","/hall/council")[0],303)
+
+    def test_admin_seal_role_expiry_and_purpose(self):
+        from services.royal_admin import RoyalStore
+        from services.account_security import token_digest
+        gateway=RoyalStore(self.dsn,schema=self.schema)
+        normal=gateway.resolve_discord(102).id
+        player_seal=gateway.issue_link(normal)
+        with self.assertRaises(IdentityError):gateway.issue_admin_login(normal)
+        with self.assertRaises(IdentityError):self.store.login_admin(player_seal)
+        # Refused admin redemption must not consume the ordinary linking seal.
+        gateway.attach_web(player_seal,"ordinary_player",PW)
+        gateway.attach_web(gateway.issue_link(self.admin),"existing_admin",PW)
+        seal=gateway.issue_admin_login(self.admin)
+        with self.assertRaises(IdentityError):gateway.attach_web(seal,"other_admin",PW)
+        session=self.store.login_admin(seal)
+        account=self.store.session_account(session)
+        self.assertEqual(account.player_id,"existing_admin")
+        self.assertEqual(account.id,self.admin)
+        with self.assertRaises(IdentityError):self.store.login_admin(seal)
+        old=gateway.issue_admin_login(self.admin)
+        expired=gateway.issue_admin_login(self.admin)
+        with self.assertRaises(IdentityError):self.store.login_admin(old)
+        with self.store.transaction() as conn:
+            conn.execute("UPDATE link_tokens SET expires_at=now()-interval '1 second' WHERE digest=%s",(token_digest(expired,"admin-login"),))
+        with self.assertRaises(IdentityError):self.store.login_admin(expired)
+        with self.store.transaction() as conn:
+            conn.execute("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE digest=%s",(token_digest(session,"session"),))
+        self.assertIsNone(self.store.session_account(session))
+
+    def test_admin_seal_concurrent_redemption(self):
+        from concurrent.futures import ThreadPoolExecutor
+        seal=self.store.issue_admin_login(self.admin)
+        barrier=threading.Barrier(2)
+        def claim(_):
+            barrier.wait()
+            try:return self.store.login_admin(seal)
+            except IdentityError:return None
+        with ThreadPoolExecutor(max_workers=2) as pool:tokens=list(pool.map(claim,range(2)))
+        self.assertEqual(sum(t is not None for t in tokens),1)
+        self.assertEqual(self.store.session_account(next(t for t in tokens if t)).id,self.admin)
 
 class IngressTests(unittest.TestCase):
     def test_default_listener_accepts_ipv4_and_ipv6(self):
@@ -757,7 +820,7 @@ class IngressTests(unittest.TestCase):
                         conn.request("GET","/healthz")
                         response=conn.getresponse()
                         self.assertEqual(response.status,200)
-                        self.assertIn(b"2.9.9k1",response.read())
+                        self.assertIn(b"2.9.9l",response.read())
                     finally:conn.close()
         finally:
             server.shutdown();server.server_close();thread.join()

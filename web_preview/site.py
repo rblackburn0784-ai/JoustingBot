@@ -9,7 +9,7 @@ from services.asset_health import BASE
 from services.arenas import ARENAS
 from services.banner_art import BANNER_FILES
 
-VERSION="2.9.9k1"
+VERSION="2.9.9l"
 ROOT=Path(__file__).resolve().parent
 NAV=(("/", "The Lists"),("/knight","Knight"),("/stable","Stables"),
      ("/armoury","Armoury"),("/arenas","Arenas"),("/training","Training"),
@@ -98,7 +98,7 @@ def layout(path,title,body,*,private=False,music=""):
 {navigation}</header>
 {music}
 <main id="main" class="wrap">{body}</main>
-<footer><div><strong>The Grand Lists</strong><span>Honour • Skill • Glory</span></div><p>v{VERSION} · The Minstrel's Collection · Private QA</p><a href="{account_link}">Account access</a></footer>
+<footer><div><strong>The Grand Lists</strong><span>Honour • Skill • Glory</span></div><p>v{VERSION} · Grand Lists Acceptance · Private QA</p><a href="{account_link}">Account access</a></footer>
 </body></html>''').encode("utf-8")
 
 def hero(title,kicker,key,copy):

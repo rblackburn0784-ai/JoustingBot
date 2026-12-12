@@ -28,7 +28,7 @@ def new_token() -> str:
 
 
 def token_digest(token: str, purpose: str) -> str:
-    if purpose not in {"invite", "reset", "link", "session"}:
+    if purpose not in {"invite", "reset", "link", "session", "admin-login"}:
         raise ValueError("Invalid token purpose")
     if not isinstance(token, str) or not _TOKEN.fullmatch(token):
         raise ValueError("Invalid token")
