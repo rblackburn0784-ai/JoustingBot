@@ -9,7 +9,7 @@ from services.asset_health import BASE
 from services.arenas import ARENAS
 from services.banner_art import BANNER_FILES
 
-VERSION="2.9.9l"
+VERSION="2.9.9l1"
 ROOT=Path(__file__).resolve().parent
 NAV=(("/", "The Lists"),("/knight","Knight"),("/stable","Stables"),
      ("/armoury","Armoury"),("/arenas","Arenas"),("/training","Training"),

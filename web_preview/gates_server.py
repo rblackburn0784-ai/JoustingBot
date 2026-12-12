@@ -16,7 +16,7 @@ class GatesHandler(Handler):
         try:
             app=self.server.gates
             if self.path=="/healthz" and not post:
-                self.deliver(Reply(Response(200,"application/json",json.dumps({"status":"ok","version":"2.9.9l","gameplay":bool(getattr(app,"enabled",False)),"invitation_only":True}).encode())),head);return
+                self.deliver(Reply(Response(200,"application/json",json.dumps({"status":"ok","version":"2.9.9l1","gameplay":bool(getattr(app,"enabled",False)),"invitation_only":True}).encode())),head);return
             if self.headers.get("Host")!=app.origin.removeprefix("https://"):
                 self.deliver(Reply(Response(403,"text/plain",b"Unknown host")),head);return
             jar=cookies(self.headers.get("Cookie"))
@@ -96,8 +96,14 @@ def run(env,port):
     from web_preview.royal_gates import origin_check
     origin_check(origin)
     initialize(dsn);prepare_artwork(env)
-    gates=Gates(Preview(strict=env.get("JOUST_REQUIRE_FULL_ART")=="true",music_env=env),WebIdentity(dsn),origin,
-        enabled=env.get("JOUST_WEB_ACCOUNTS_ENABLED")=="true")
+    store=WebIdentity(dsn)
+    owner=env.get("JOUST_OWNER_DISCORD_ID") or None
+    if owner:
+        from services.identity import canonical_discord_id
+        owner=canonical_discord_id(owner)
+        logging.info("Configured owner already provisioned as active administrator: %s",store.owner_exists(owner))
+    gates=Gates(Preview(strict=env.get("JOUST_REQUIRE_FULL_ART")=="true",music_env=env),store,origin,
+        enabled=env.get("JOUST_WEB_ACCOUNTS_ENABLED")=="true",owner_id=owner)
     with make_server(port,gates) as server:
-        logging.info("Grand Lists Acceptance 2.9.9l listening on port %s; accounts=%s; private combat enabled",server.server_port,gates.enabled)
+        logging.info("Grand Lists Owner Access 2.9.9l1 listening on port %s; accounts=%s; private combat enabled",server.server_port,gates.enabled)
         server.serve_forever()

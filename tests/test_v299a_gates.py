@@ -803,6 +803,52 @@ class GatesTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:tokens=list(pool.map(claim,range(2)))
         self.assertEqual(sum(t is not None for t in tokens),1)
         self.assertEqual(self.store.session_account(next(t for t in tokens if t)).id,self.admin)
+    def test_owner_password_permanent_access(self):
+        from services.royal_admin import RoyalStore
+        gateway=RoyalStore(self.dsn,schema=self.schema)
+        self.assertEqual(self.request("GET","/admin-password")[0],404)
+        self.app.owner_id="101"
+        self.assertTrue(self.store.owner_exists("101"))
+        player=gateway.resolve_discord(102).id
+        self.assertFalse(self.store.owner_exists("102"))
+        normal=gateway.issue_link(player)
+        owner=gateway.issue_link(self.admin)
+        self.request("GET","/admin-setup")
+        self.assertEqual(self.post("/admin-setup",token=normal,password=PW,confirm=PW)[0],400)
+        self.assertEqual(self.post("/admin-setup",token=owner,password=PW,confirm="mismatch")[0],400)
+        self.assertEqual(self.request("POST","/admin-setup",{"seal":self.jar[CSRF],"token":owner,"password":PW,"confirm":PW},origin="https://evil.test")[0],403)
+        status,h,_=self.post("/admin-setup",token=owner,password=PW,confirm=PW)
+        self.assertEqual(status,303);self.assertEqual(h["Location"],"/hall/council")
+        account=self.store.session_account(self.jar[SESSION])
+        self.assertEqual(account.id,self.admin);self.assertEqual(account.discord_id,"101")
+        self.assertEqual(account.role,"admin")
+        self.assertIsNone(self.store.knight_id(self.admin))
+        self.assertEqual(self.request("GET","/hall/council")[0],200)
+        self.post("/logout")
+        self.request("GET","/admin-password")
+        self.assertEqual(self.post("/admin-password",discord_id="101",password="wrong private passphrase")[0],400)
+        self.assertEqual(self.post("/admin-password",discord_id="102",password=PW)[0],400)
+        self.assertEqual(self.post("/admin-password",discord_id="101")[0],400)
+        self.assertEqual(self.post("/admin-password",discord_id="101",password=PW)[0],303)
+        self.assertEqual(self.store.session_account(self.jar[SESSION]).id,self.admin)
+        self.assertEqual(self.post("/admin-setup",token=owner,password=PW,confirm=PW)[0],400)
+        with self.store.transaction() as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM accounts").fetchone()[0],2)
+        self.assertEqual(self.request("GET","/hall/council")[0],200)
+
+    def test_owner_existing_credentials_and_no_overwrite(self):
+        from services.royal_admin import RoyalStore
+        gateway=RoyalStore(self.dsn,schema=self.schema)
+        gateway.attach_web(gateway.issue_link(self.admin),"existing_owner",PW)
+        seal=gateway.issue_admin_login(self.admin)
+        with self.assertRaises(IdentityError):self.store.setup_owner_password("101",seal,"different passphrase 123")
+        with self.assertRaises(IdentityError):self.store.login_owner("102","101",PW)
+        token=self.store.login_owner("101","101",PW)
+        self.assertEqual(self.store.session_account(token).player_id,"existing_owner")
+        self.assertEqual(self.store.session_account(self.store.login_admin(seal)).id,self.admin)
+        with self.store.transaction() as conn:
+            conn.execute("UPDATE accounts SET role='player' WHERE id=%s",(self.admin,))
+        with self.assertRaises(IdentityError):self.store.login_owner("101","101",PW)
 
 class IngressTests(unittest.TestCase):
     def test_default_listener_accepts_ipv4_and_ipv6(self):
@@ -820,7 +866,7 @@ class IngressTests(unittest.TestCase):
                         conn.request("GET","/healthz")
                         response=conn.getresponse()
                         self.assertEqual(response.status,200)
-                        self.assertIn(b"2.9.9l",response.read())
+                        self.assertIn(b"2.9.9l1",response.read())
                     finally:conn.close()
         finally:
             server.shutdown();server.server_close();thread.join()

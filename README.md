@@ -1,3 +1,9 @@
+## v2.9.9l1 — Permanent Owner Access
+
+Configured Discord owner can sign in directly with their Discord ID and private passphrase. First-time enrollment uses a verified one-use seal on the existing admin account. See [owner access](docs/website-v299l1.md).
+
+---
+
 ## v2.9.9l — Full Website Acceptance & Administrator Entrance
 
 Verified Discord administrator seals open the Royal Council without a Player ID or knight. Existing Discord-only administrators can use the pinned gateway's private link_web seal; newer gateways support dedicated admin_web. See [acceptance and operator guide](docs/website-v299l.md).

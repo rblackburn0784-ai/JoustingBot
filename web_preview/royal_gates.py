@@ -13,7 +13,7 @@ import re
 import secrets
 
 from web_preview.site import Preview,Response,layout,esc,hero
-from services.identity import IdentityError
+from services.identity import IdentityError,canonical_discord_id
 from web_preview import knight_quarters as quarters
 from web_preview import royal_stables as stables
 from web_preview import royal_armoury as armoury
@@ -28,7 +28,7 @@ from services.account_security import new_token,canonical_player_id
 SESSION="__Host-lists_session"
 CSRF="__Host-lists_seal"
 TOKEN=re.compile(r"[A-Za-z0-9_-]{43}")
-AUTH_PATHS={"/admin-login","/login","/register","/recover","/reset","/logout","/link-web","/link-discord"}
+AUTH_PATHS={"/admin-password","/admin-setup","/admin-login","/login","/register","/recover","/reset","/logout","/link-web","/link-discord"}
 PROTECTED={"/hall","/account","/hall/knight","/hall/stable","/hall/armoury","/hall/training","/hall/tournaments","/hall/honours"}
 GENERIC_RECOVERY="If the account is eligible, your request has been placed before the Crown. Contact an administrator privately to verify your identity."
 
@@ -80,8 +80,9 @@ class Reply:
     headers:tuple=()
 
 class Gates:
-    def __init__(self,preview,store,origin,*,enabled=False):
+    def __init__(self,preview,store,origin,*,enabled=False,owner_id=None):
         self.preview=preview;self.store=store;self.origin=origin_check(origin);self.enabled=enabled
+        self.owner_id=canonical_discord_id(owner_id) if owner_id else None
         self.throttle=Throttle()
         self.play_throttle=Throttle()
         self.cinematic_cache=cinematic.MediaCache()
@@ -106,6 +107,14 @@ class Gates:
             title="Enter the Lists";copy="Present your name and passphrase to the herald."
             fields+=form_field("player_id","Player ID",autocomplete="username",maximum=24)+form_field("password","Passphrase","password","current-password")
             action="Enter the Lists";links='<a href="/register">Claim your invitation</a> · <a href="/recover">Forgot your passphrase?</a> · <a href="/link-web">Already ride on Discord?</a> · <a href="/admin-login">Administrator entrance</a>'
+        elif path=="/admin-password":
+            title="Royal Council — owner login";copy="Sign in with your Discord ID and your private administrator passphrase. No linking seal required for repeat visits."
+            fields+=form_field("discord_id","Discord ID",autocomplete="username",maximum=20)+form_field("password","Administrator passphrase","password","current-password")
+            action="Enter the Royal Council";links='<a href="/admin-setup">First-time password setup</a> · <a href="/admin-login">Discord seal entrance</a> · <a href="/login">Player login</a>'
+        elif path=="/admin-setup":
+            title="Set your owner passphrase";copy="One-time enrollment for the configured, already-verified Discord administrator. Request a private /lists link_web seal in Discord (or /lists admin_web on the newer gateway). Choose your own passphrase. If you already have website credentials, use that passphrase at owner login instead."
+            fields+=form_field("token","Private Discord administrator seal","password",maximum=43)+form_field("password","New passphrase (15–128 characters)","password","new-password")+form_field("confirm","Confirm passphrase","password","new-password")
+            action="Set passphrase and enter";links='<a href="/admin-password">Return to owner login</a>'
         elif path=="/admin-login":
             title="Royal Council entrance";copy="Use your verified Discord administrator account. In the approved Discord server, request a private seal with /lists admin_web if available, or /lists link_web for a Discord-only administrator. Paste it here within ten minutes. No Player ID, passphrase or knight is required."
             fields+=form_field("token","Private Discord administrator seal","password",maximum=43)
@@ -130,6 +139,8 @@ class Gates:
             title="Redeem your recovery seal";copy="Use the single-use seal provided privately by an administrator."
             fields+=form_field("token","Recovery seal",maximum=43)+form_field("password","New passphrase (15–128 characters)","password","new-password")+form_field("confirm","Confirm passphrase","password","new-password")
             action="Record new passphrase";links='<a href="/login">Return to the gates</a><script src="/static/seal.js" defer></script>'
+        if self.owner_id and path in ("/login","/admin-login"):
+            links+=' · <a href="/admin-password">Owner password login</a>'
         body=(f'<p role="status" class="decree">{esc(notice)}</p>' if notice else "")+f'<form method="post" action="{path}">{fields}<button class="royal-button" type="submit">{action}</button></form><p class="registry-links">{links}</p>'
         return self.page(path,title,panel(title,copy,body),status,headers)
 
@@ -141,7 +152,9 @@ class Gates:
                 return self.page(path,"Gates closed",panel("The gates are closed","Private website QA is not yet enabled.",'<a href="/">Return to the realm</a>'),503)
             return Reply(self.preview.get(path))
         if path=="/logout":return self.redirect("/hall")
-        if path=="/admin-login":
+        if path in ("/admin-password","/admin-setup") and not self.owner_id:
+            return Reply(Response(404,"text/plain; charset=utf-8",b"Entrance unavailable"))
+        if path in ("/admin-login","/admin-password"):
             account=self.store.session_account(jar.get(SESSION,""))
             if account and account.role=="admin":return self.redirect("/hall/council")
         if path=="/login" and self.store.session_account(jar.get(SESSION,"")):return self.redirect("/hall")
@@ -305,7 +318,7 @@ class Gates:
             values=parse_qs(raw.decode("utf-8",errors="strict"),strict_parsing=True,keep_blank_values=True,max_num_fields=10)
             if any(len(v)!=1 for v in values.values()):raise ValueError()
             v={k:items[0] for k,items in values.items()}
-            expected=council.ACTIONS.get(path) or honour.ACTIONS.get(path) or tourney.ACTIONS.get(path) or yard.ACTIONS.get(path) or armoury.ACTIONS.get(path) or stables.ACTIONS.get(path) or quarters.ACTIONS.get(path) or {"/admin-login":{"seal","token"},"/login":{"seal","player_id","password"},"/register":{"seal","token","player_id","password","confirm"},
+            expected=council.ACTIONS.get(path) or honour.ACTIONS.get(path) or tourney.ACTIONS.get(path) or yard.ACTIONS.get(path) or armoury.ACTIONS.get(path) or stables.ACTIONS.get(path) or quarters.ACTIONS.get(path) or {"/admin-password":{"seal","discord_id","password"},"/admin-setup":{"seal","token","password","confirm"},"/admin-login":{"seal","token"},"/login":{"seal","player_id","password"},"/register":{"seal","token","player_id","password","confirm"},
                 "/recover":{"seal","player_id"},"/reset":{"seal","token","password","confirm"},"/logout":{"seal"},"/link-web":{"seal","token","player_id","password","confirm"},"/link-discord":{"seal","password"}}[path]
             if set(v)!=expected:raise ValueError()
         except (UnicodeError,ValueError):
@@ -313,6 +326,19 @@ class Gates:
         seal=jar.get(CSRF,"")
         if not TOKEN.fullmatch(seal) or not TOKEN.fullmatch(v["seal"]) or not compare_digest(seal,v["seal"]):
             return Reply(Response(403,"text/plain; charset=utf-8",b"Invalid registry seal"))
+        if path in ("/admin-password","/admin-setup"):
+            if not self.owner_id:return Reply(Response(404,"text/plain; charset=utf-8",b"Entrance unavailable"))
+            if not self.throttle.allow("owner-password"):
+                return self.form(path,jar,"Too many attempts. Try again in five minutes.",429)
+            try:
+                if path=="/admin-setup":
+                    if v["password"]!=v["confirm"]:raise IdentityError("Passphrases do not match")
+                    token=self.store.setup_owner_password(self.owner_id,v["token"],v["password"])
+                else:token=self.store.login_owner(self.owner_id,v["discord_id"],v["password"])
+            except (IdentityError,ValueError):
+                return self.form(path,jar,"Credentials not accepted. Use your existing passphrase or a fresh private administrator seal for first-time setup.",400)
+            self.store.logout(jar.get(SESSION,""))
+            return self.redirect("/hall/council",(("Set-Cookie",cookie(SESSION,token,604800)),("Set-Cookie",cookie(CSRF,new_token(),3600))))
         if path in council.ACTIONS:
             account=self.store.session_account(jar.get(SESSION,""))
             if not account:return self.redirect("/login")

@@ -3,7 +3,7 @@ import secrets
 from contextlib import contextmanager
 from contextvars import ContextVar
 from services.royal_admin import RoyalStore
-from services.identity import Account,FIELDS,IdentityError
+from services.identity import Account,FIELDS,IdentityError,canonical_discord_id
 from services.account_security import canonical_player_id,hash_password,verify_password,new_token,token_digest
 
 # Valid dummy hash provides comparable work for absent/suspended identities.
@@ -182,6 +182,58 @@ class WebIdentity(RoyalStore):
                 AND (status='accepted' OR (status='pending' AND expires_at>clock_timestamp())) LIMIT 1""",(kid,kid)).fetchone())
             return {"progress":progress(realm,kid,self._history(conn,kid,realm)),"busy":busy}
 
+    def _claim_admin_seal(self,conn,seal):
+        digest=token_digest(seal,"admin-login")
+        dedicated=conn.execute("SELECT 1 FROM link_tokens WHERE digest=%s AND direction='web'",(digest,)).fetchone()
+        account=self._link_account(conn,seal,"web",purpose="admin-login" if dedicated else "link")
+        if account.role!="admin" or not account.discord_id or (not dedicated and account.player_id is not None):
+            raise IdentityError("Administrator seal unavailable")
+        return account
+
+    def owner_exists(self,owner_id):
+        owner=canonical_discord_id(owner_id)
+        with self.transaction() as conn:
+            return bool(conn.execute("SELECT 1 FROM accounts WHERE discord_id=%s AND role='admin' AND status='active'",(owner,)).fetchone())
+
+    def setup_owner_password(self,owner_id,seal,password):
+        """Initial credential enrollment, bound to the existing verified owner.
+        Never create an account, grant a role or overwrite an existing password.
+        A generated internal registry alias satisfies the original schema only.
+        """
+        owner=canonical_discord_id(owner_id)
+        hashed=hash_password(password)
+        token=new_token()
+        with self.transaction() as conn:
+            account=self._claim_admin_seal(conn,seal)
+            if account.discord_id!=owner or account.player_id is not None:
+                raise IdentityError("Owner setup unavailable")
+            alias="adm_"+secrets.token_hex(10)
+            conn.execute("UPDATE accounts SET player_id=%s,password_hash=%s WHERE id=%s",(alias,hashed,account.id))
+            conn.execute("UPDATE link_tokens SET revoked_at=clock_timestamp() WHERE account_id=%s AND consumed_at IS NULL AND revoked_at IS NULL",(account.id,))
+            conn.execute("UPDATE sessions SET revoked_at=clock_timestamp() WHERE account_id=%s AND revoked_at IS NULL",(account.id,))
+            conn.execute("INSERT INTO sessions(digest,account_id,expires_at) VALUES (%s,%s,clock_timestamp()+interval '7 days')",(token_digest(token,"session"),account.id))
+            self._audit(conn,account.id,"owner_password_enrolled",account.id)
+        return token
+
+    def login_owner(self,owner_id,discord_id,password):
+        """Direct sign-in by Discord ID and existing passphrase; no seal needed."""
+        owner=canonical_discord_id(owner_id)
+        try:identity=canonical_discord_id(discord_id)
+        except ValueError:identity=None
+        with self.transaction() as conn:
+            row=conn.execute("SELECT id,password_hash FROM accounts WHERE discord_id=%s AND role='admin' AND status='active'",(owner,)).fetchone() if identity==owner else None
+        candidate=row[1] if row and row[1] else DUMMY_HASH
+        valid=verify_password(password,candidate)
+        if not valid or not row or not row[1]:raise IdentityError("Invalid credentials")
+        token=new_token()
+        with self.transaction() as conn:
+            account=self._account(conn,row[0],admin=True)
+            current=conn.execute("SELECT password_hash FROM accounts WHERE id=%s",(account.id,)).fetchone()[0]
+            if account.discord_id!=owner or current!=candidate:raise IdentityError("Invalid credentials")
+            conn.execute("INSERT INTO sessions(digest,account_id,expires_at) VALUES (%s,%s,clock_timestamp()+interval '7 days')",(token_digest(token,"session"),account.id))
+            self._audit(conn,account.id,"owner_password_login",account.id)
+        return token
+
     def login_admin(self,seal):
         """Exchange a Discord-issued seal for an eight-hour admin session.
 
@@ -192,11 +244,7 @@ class WebIdentity(RoyalStore):
         """
         token=new_token()
         with self.transaction() as conn:
-            digest=token_digest(seal,"admin-login")
-            dedicated=conn.execute("SELECT 1 FROM link_tokens WHERE digest=%s AND direction='web'",(digest,)).fetchone()
-            account=self._link_account(conn,seal,"web",purpose="admin-login" if dedicated else "link")
-            if account.role!="admin" or not account.discord_id or (not dedicated and account.player_id is not None):
-                raise IdentityError("Administrator seal unavailable")
+            account=self._claim_admin_seal(conn,seal)
             conn.execute("""INSERT INTO sessions(digest,account_id,expires_at)
                 VALUES (%s,%s,clock_timestamp()+interval '8 hours')""",(token_digest(token,"session"),account.id))
             self._audit(conn,account.id,"admin_web_login",account.id)
