@@ -62,8 +62,11 @@ document.querySelectorAll("[data-cinematic]").forEach(root=>{
   q("[data-skip]").addEventListener("click",()=>load(stages.length-1));
   q("[data-chapter]").addEventListener("change",e=>load(Number(e.target.value)));
   reduced.addEventListener("change",()=>load(stage));
-  preference.addEventListener?.("change",e=>{reduced.checked=e.matches;load(stage);});
+  const preferenceChanged=e=>{reduced.checked=e.matches;load(stage);};
+  preference.addEventListener?.("change",preferenceChanged);
   q("[data-full]").addEventListener("click",async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await root.requestFullscreen();}catch{status("Full screen is unavailable on this device.");}});
-  document.addEventListener("visibilitychange",()=>{if(document.hidden)stop();});
+  const visibilityChanged=()=>{if(document.hidden)stop();};
+  document.addEventListener("visibilitychange",visibilityChanged);
+  document.addEventListener("realm:leave",()=>{stop();generation++;loaded=null;document.removeEventListener("visibilitychange",visibilityChanged);preference.removeEventListener?.("change",preferenceChanged);},{once:true});
   load(0,false);
 });

@@ -5,14 +5,14 @@ document.querySelectorAll("[data-minstrel]").forEach(root=>{
   const audio=q("audio"), play=q("[data-play]"), select=q("[data-track]"), seek=q("[data-seek]");
   const volume=q("[data-volume]"), mute=q("[data-mute]"), shuffle=q("[data-shuffle]"), repeat=q("[data-repeat]");
   const cover=q("[data-cover]"), fallback=q("[data-art-fallback]"), message=q("[data-music-status]");
-  const key="grand-lists-minstrel-v1";
+  const key="grand-lists-minstrel-v2";
   let saved={};try{saved=JSON.parse(sessionStorage.getItem(key)||"{}")||{};}catch{}
   const clamp=(n,min,max,d)=>Number.isFinite(n)?Math.min(max,Math.max(min,n)):d;
-  let index=Math.max(0,tracks.findIndex(t=>t.id===saved.id)), want=false, departing=false, signingOut=false;
+  let index=Math.max(0,tracks.findIndex(t=>t.id===saved.id)), want=false, departing=false, signingOut=false, blocked=false;
   let pendingTime=clamp(saved.time,0,86400,0);
   const fresh=Number.isFinite(saved.at)&&Date.now()-saved.at>=0&&Date.now()-saved.at<900000;
   if(!fresh||!tracks.some(t=>t.id===saved.id))pendingTime=0;
-  volume.value=String(clamp(saved.volume,0,1,.35));audio.volume=Number(volume.value);audio.muted=saved.muted===true;
+  volume.value=String(clamp(saved.volume,0,1,.30));audio.volume=Number(volume.value);audio.muted=saved.muted===true;
   shuffle.setAttribute("aria-pressed",String(saved.shuffle===true));
   repeat.value=["all","one","off"].includes(saved.repeat)?saved.repeat:"all";
   for(const t of tracks){const o=document.createElement("option");o.value=t.id;o.textContent=t.title;select.append(o);}
@@ -32,9 +32,11 @@ document.querySelectorAll("[data-minstrel]").forEach(root=>{
   }
   function expanded(open){q(".minstrel-ledger").hidden=!open;q("[data-expand]").setAttribute("aria-expanded",String(open));}
   async function start(){
-    want=true;status("");state();
+    want=true;blocked=false;status("");state();
     try{await audio.play();}
-    catch(err){if(departing||!want||err.name==="AbortError")return;want=false;controls();status("Press Play to begin or resume the music.");state();}
+    catch(err){if(departing||!want||err.name==="AbortError")return;
+      blocked=err.name==="NotAllowedError";want=blocked;controls();
+      status(blocked?"Music ready — tap Play or enter a chamber.":"Music unavailable — retry Play.");state();}
   }
   function load(n,autoplay=false,time=0){
     audio.pause();want=autoplay;index=(n+tracks.length)%tracks.length;
@@ -64,11 +66,11 @@ document.querySelectorAll("[data-minstrel]").forEach(root=>{
   audio.addEventListener("loadedmetadata",()=>{if(pendingTime!==null)applySeek(Math.min(pendingTime,Math.max(0,audio.duration-.1)));progress();state();});
   audio.addEventListener("seeked",()=>{pendingTime=null;progress();state();});
   audio.addEventListener("timeupdate",()=>{progress();state();});
-  audio.addEventListener("playing",()=>{want=true;controls();status("");state();});
+  audio.addEventListener("playing",()=>{blocked=false;want=true;controls();status("");state();});
   audio.addEventListener("pause",()=>{controls();});
   audio.addEventListener("ended",()=>next(true));
   audio.addEventListener("error",()=>{want=false;controls();status("This track is unavailable. Choose another or retry Play.");state();});
-  play.addEventListener("click",()=>{if(audio.paused){if(audio.error){const t=audio.currentTime;load(index,true,t);}else start();}else{want=false;audio.pause();state();}});
+  play.addEventListener("click",()=>{if(audio.paused){if(audio.error){const t=audio.currentTime;load(index,true,t);}else start();}else{blocked=false;want=false;audio.pause();state();}});
   q("[data-prev]").addEventListener("click",()=>load(index-1,want));
   q("[data-next]").addEventListener("click",()=>next());
   q("[data-expand]").addEventListener("click",()=>{expanded(q(".minstrel-ledger").hidden);state();});
@@ -81,5 +83,13 @@ document.querySelectorAll("[data-minstrel]").forEach(root=>{
   document.addEventListener("submit",e=>{if(e.target.getAttribute("action")==="/logout"){signingOut=true;audio.pause();try{sessionStorage.removeItem(key);}catch{}}});
   window.addEventListener("pagehide",()=>{state();departing=true;audio.pause();});
   window.addEventListener("pageshow",e=>{if(e.persisted){departing=false;want=false;controls();state();}});
-  expanded(saved.expanded===true);root.hidden=false;load(index,fresh&&saved.playing===true,pendingTime);
+  // Autoplay with sound is browser-dependent. Retry only a blocked automatic
+  // start on a real interaction, never after the rider explicitly pauses.
+  document.addEventListener("click",e=>{
+    if(!blocked||!want||!e.isTrusted||root.contains(e.target)||e.target.closest('form[action="/logout"]'))return;
+    start();
+  },true);
+  expanded(saved.expanded===true);root.hidden=false;
+  document.body.classList.add("has-minstrel");
+  load(index,saved.playing!==false,pendingTime);
 });

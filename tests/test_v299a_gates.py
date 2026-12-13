@@ -735,11 +735,12 @@ class GatesTests(unittest.TestCase):
             self.assertEqual(body.count(b"data-minstrel "),1)
             self.assertIn(b"/static/minstrel.js",body)
             self.assertIn("media-src 'self' "+bucket,headers["Content-Security-Policy"])
-        self.assertNotIn(b"data-minstrel",self.request("GET","/account")[2])
+        self.assertIn(b"data-minstrel",self.request("GET","/account")[2])
         self.assertEqual(self.request("GET","/static/minstrel.js")[0],200)
+        self.assertEqual(self.request("GET","/static/chambers.js")[0],200)
         self.jar={}
         self.tournament_admin_login()
-        self.assertNotIn(b"data-minstrel",self.request("GET","/hall/council")[2])
+        self.assertIn(b"data-minstrel",self.request("GET","/hall/council")[2])
     def test_admin_discord_only_entrance_no_player_id(self):
         from services.royal_admin import RoyalStore
         gateway=RoyalStore(self.dsn,schema=self.schema)
@@ -920,7 +921,7 @@ class IngressTests(unittest.TestCase):
                         conn.request("GET","/healthz")
                         response=conn.getresponse()
                         self.assertEqual(response.status,200)
-                        self.assertIn(b"2.9.9l3",response.read())
+                        self.assertIn(b"2.9.9l4",response.read())
                     finally:conn.close()
         finally:
             server.shutdown();server.server_close();thread.join()

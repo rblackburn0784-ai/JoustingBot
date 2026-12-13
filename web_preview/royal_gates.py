@@ -91,7 +91,7 @@ class Gates:
         self.cinematic_cache=cinematic.MediaCache()
 
     def page(self,path,title,body,status=200,headers=(),*,private=False):
-        music=minstrel.panel(self.preview.music) if private and status<400 and (path=="/hall" or path.startswith("/hall/")) and not path.startswith("/hall/council") else ""
+        music=minstrel.panel(self.preview.music) if private else ""
         return Reply(Response(status,"text/html; charset=utf-8",layout(path,title,body,private=private,music=music)),headers)
 
     def redirect(self,path,headers=()):

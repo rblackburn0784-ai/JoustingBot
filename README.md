@@ -1,3 +1,9 @@
+## v2.9.9l4 — Continuous Minstrel
+
+Fixed bottom-left music cabinet, 30% starting volume, browser-permitted autoplay, and continuous playback across authenticated chamber navigation and gameplay actions. See [release notes](docs/website-v299l4.md).
+
+---
+
 ## v2.9.9l2 — Discord OAuth login
 
 Existing verified Discord accounts can sign in directly, including the administrator, without a Player ID or linking seal. [Setup guide](docs/website-v299l2.md).
