@@ -22,14 +22,14 @@ def wait_seek(page):
 def main():
     buffer=BytesIO()
     with wave.open(buffer,"wb") as w:
-        w.setnchannels(1);w.setsampwidth(2);w.setframerate(8000);w.writeframes(b"\0\0"*8000*20)
+        w.setnchannels(1);w.setsampwidth(2);w.setframerate(8000);w.writeframes(b"\0\0"*8000*90)
     data=buffer.getvalue()
     preview=Preview(strict=True)
     collection=minstrel.Collection((minstrel.Track("one","Royal Lists","/audio/first.wav","/art/hero.webp"),minstrel.Track("two","Castle at Dusk","/audio/realm.mp3")))
     preview.music=collection
     for path in ("/audio/first.wav","/audio/realm.mp3"):preview.routes[path]=Response(200,"audio/wav",data)
-    for path in ("/hall","/hall/next-chamber","/hall/result"):
-        preview.routes[path]=Response(200,"text/html; charset=utf-8",layout(path,"Songbook acceptance",'<h1>'+path+'</h1><a id="chamber" href="/hall/next-chamber">Next chamber</a><form method="post" action="/hall/act"><input name="seal" value="fixture"><button type="submit">Perform action</button></form>',private=True,music=minstrel.panel(collection)))
+    for path in ("/hall","/hall/next-chamber","/hall/result","/hall/pause-check"):
+        preview.routes[path]=Response(200,"text/html; charset=utf-8",layout(path,"Songbook acceptance",'<h1>'+path+'</h1><a id="chamber" href="/hall/next-chamber">Next chamber</a><a id="pause-chamber" href="/hall/pause-check">Pause check chamber</a><form method="post" action="/hall/act"><input name="seal" value="fixture"><button type="submit">Perform action</button></form>',private=True,music=minstrel.panel(collection)))
     posts=[]
     def post(path,jar,origin,kind,raw):
         assert path=="/hall/act" and parse_qs(raw.decode())=={"seal":["fixture"]}
@@ -82,13 +82,17 @@ def main():
                 expect(root.locator("[data-song]")).to_have_text("Castle at Dusk")
                 expect(root.locator("[data-volume]")).to_have_value("0.2")
                 expect(root.locator("[data-mute]")).to_have_attribute("aria-pressed","true")
-                play.click();expect(play).to_have_text("Pause",timeout=10000)
-                expect(root.locator("[data-seek]")).to_be_enabled()
+                expect(play).to_have_text("Pause",timeout=10000)
                 wait_seek(page)
                 play.click();expect(play).to_have_text("Play")
+                assert page.locator("audio").evaluate("(a)=>a.paused")
                 root.locator("[data-expand]").click()
-                page.locator("#chamber").click()
+                page.locator("#pause-chamber").click()
+                expect(page.locator("h1")).to_have_text("/hall/pause-check")
+                expect(page.locator("audio")).to_have_attribute("data-continuity","original")
                 expect(play).to_have_text("Play")
+                assert page.locator("audio").evaluate("(a)=>a.paused")
+                assert page.evaluate("JSON.parse(sessionStorage.getItem('grand-lists-minstrel-v2')).playing") is False
                 root.locator("[data-expand]").click()
                 root.locator("[data-repeat]").select_option("one")
                 root.locator("[data-shuffle]").click()

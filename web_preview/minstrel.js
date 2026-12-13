@@ -8,7 +8,7 @@ document.querySelectorAll("[data-minstrel]").forEach(root=>{
   const key="grand-lists-minstrel-v2";
   let saved={};try{saved=JSON.parse(sessionStorage.getItem(key)||"{}")||{};}catch{}
   const clamp=(n,min,max,d)=>Number.isFinite(n)?Math.min(max,Math.max(min,n)):d;
-  let index=Math.max(0,tracks.findIndex(t=>t.id===saved.id)), want=false, departing=false, signingOut=false, blocked=false;
+  let index=Math.max(0,tracks.findIndex(t=>t.id===saved.id)), want=false, departing=false, signingOut=false, blocked=false, generation=0;
   let pendingTime=clamp(saved.time,0,86400,0);
   const fresh=Number.isFinite(saved.at)&&Date.now()-saved.at>=0&&Date.now()-saved.at<900000;
   if(!fresh||!tracks.some(t=>t.id===saved.id))pendingTime=0;
@@ -24,7 +24,7 @@ document.querySelectorAll("[data-minstrel]").forEach(root=>{
       playing:want,volume:Number(volume.value),muted:audio.muted,shuffle:shuffle.getAttribute("aria-pressed")==="true",
       repeat:repeat.value,expanded:!q(".minstrel-ledger").hidden,at:Date.now()}));}catch{}
   }
-  function controls(){play.textContent=audio.paused?"Play":"Pause";mute.textContent=audio.muted?"Unmute":"Mute";mute.setAttribute("aria-pressed",String(audio.muted));}
+  function controls(){play.textContent=want&&!blocked?"Pause":"Play";mute.textContent=audio.muted?"Unmute":"Mute";mute.setAttribute("aria-pressed",String(audio.muted));}
   function progress(){
     const duration=audio.duration;seek.disabled=!Number.isFinite(duration)||duration<=0;
     seek.max=String(seek.disabled?1:duration);if(!seek.disabled)seek.value=String(pendingTime??audio.currentTime);
@@ -32,14 +32,14 @@ document.querySelectorAll("[data-minstrel]").forEach(root=>{
   }
   function expanded(open){q(".minstrel-ledger").hidden=!open;q("[data-expand]").setAttribute("aria-expanded",String(open));}
   async function start(){
-    want=true;blocked=false;status("");state();
+    const ticket=++generation;want=true;blocked=false;status("");controls();state();
     try{await audio.play();}
-    catch(err){if(departing||!want||err.name==="AbortError")return;
+    catch(err){if(ticket!==generation||departing||!want||err.name==="AbortError")return;
       blocked=err.name==="NotAllowedError";want=blocked;controls();
       status(blocked?"Music ready — tap Play or enter a chamber.":"Music unavailable — retry Play.");state();}
   }
   function load(n,autoplay=false,time=0){
-    audio.pause();want=autoplay;index=(n+tracks.length)%tracks.length;
+    generation++;blocked=false;want=autoplay;audio.pause();index=(n+tracks.length)%tracks.length;
     pendingTime=time>0?time:null;const t=tracks[index];select.value=t.id;q("[data-song]").textContent=t.title;
     q("[data-title]").textContent=t.title;q("[data-artist]").textContent=t.artist;
     cover.hidden=true;fallback.hidden=false;cover.removeAttribute("src");
@@ -66,11 +66,11 @@ document.querySelectorAll("[data-minstrel]").forEach(root=>{
   audio.addEventListener("loadedmetadata",()=>{if(pendingTime!==null)applySeek(Math.min(pendingTime,Math.max(0,audio.duration-.1)));progress();state();});
   audio.addEventListener("seeked",()=>{pendingTime=null;progress();state();});
   audio.addEventListener("timeupdate",()=>{progress();state();});
-  audio.addEventListener("playing",()=>{blocked=false;want=true;controls();status("");state();});
+  audio.addEventListener("playing",()=>{if(!want){audio.pause();return;}blocked=false;controls();status("");state();});
   audio.addEventListener("pause",()=>{controls();});
-  audio.addEventListener("ended",()=>next(true));
-  audio.addEventListener("error",()=>{want=false;controls();status("This track is unavailable. Choose another or retry Play.");state();});
-  play.addEventListener("click",()=>{if(audio.paused){if(audio.error){const t=audio.currentTime;load(index,true,t);}else start();}else{blocked=false;want=false;audio.pause();state();}});
+  audio.addEventListener("ended",()=>{if(want&&audio.ended&&!departing&&!signingOut)next(true);});
+  audio.addEventListener("error",()=>{generation++;blocked=false;want=false;controls();status("This track is unavailable. Choose another or retry Play.");state();});
+  play.addEventListener("click",()=>{if(!want||blocked){if(audio.error){const t=audio.currentTime;load(index,true,t);}else start();}else{generation++;blocked=false;want=false;audio.pause();controls();state();}});
   q("[data-prev]").addEventListener("click",()=>load(index-1,want));
   q("[data-next]").addEventListener("click",()=>next());
   q("[data-expand]").addEventListener("click",()=>{expanded(q(".minstrel-ledger").hidden);state();});
@@ -80,9 +80,9 @@ document.querySelectorAll("[data-minstrel]").forEach(root=>{
   mute.addEventListener("click",()=>{audio.muted=!audio.muted;controls();state();});
   shuffle.addEventListener("click",()=>{shuffle.setAttribute("aria-pressed",String(shuffle.getAttribute("aria-pressed")!=="true"));state();});
   repeat.addEventListener("change",state);
-  document.addEventListener("submit",e=>{if(e.target.getAttribute("action")==="/logout"){signingOut=true;audio.pause();try{sessionStorage.removeItem(key);}catch{}}});
-  window.addEventListener("pagehide",()=>{state();departing=true;audio.pause();});
-  window.addEventListener("pageshow",e=>{if(e.persisted){departing=false;want=false;controls();state();}});
+  document.addEventListener("submit",e=>{if(e.target.getAttribute("action")==="/logout"){signingOut=true;generation++;want=false;blocked=false;audio.pause();try{sessionStorage.removeItem(key);}catch{}}});
+  window.addEventListener("pagehide",()=>{state();departing=true;generation++;audio.pause();});
+  window.addEventListener("pageshow",e=>{if(e.persisted){departing=false;want=false;blocked=false;controls();state();}});
   // Autoplay with sound is browser-dependent. Retry only a blocked automatic
   // start on a real interaction, never after the rider explicitly pauses.
   document.addEventListener("click",e=>{
