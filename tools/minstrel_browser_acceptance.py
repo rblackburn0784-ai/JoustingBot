@@ -45,16 +45,38 @@ def main():
             browser=p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
             for name,width,height in (("desktop",1440,1000),("mobile",390,844)):
                 page=browser.new_page(viewport={"width":width,"height":height})
+                # Simulate a client with the obsolete in-flow stylesheet still
+                # cached. The release must request a new versioned asset URL.
+                old_asset=[]
+                def obsolete(route):
+                    old_asset.append(route.request.url)
+                    route.fulfill(status=200,content_type="text/css",body=".minstrel{position:static;width:100%}")
+                page.route("**/static/lists.css",obsolete)
                 assert page.goto(base+"/hall").status==200
+                assert not old_asset
+                assert page.locator('link[rel="stylesheet"]').get_attribute("href")=="/static/lists-v299l5.css"
                 root=page.locator("[data-minstrel]");expect(root).to_be_visible()
                 play=root.locator("[data-play]");expect(play).to_have_text("Pause",timeout=10000)
                 expect(root.locator("[data-volume]")).to_have_value("0.3")
                 assert abs(page.locator("audio").evaluate("(a)=>a.volume")-.3)<.01
                 assert root.evaluate("(e)=>getComputedStyle(e).position")== "fixed"
                 assert root.evaluate("(e)=>e.getBoundingClientRect().left")<20
+                bar=root.locator(".minstrel-bar");ledger=root.locator(".minstrel-ledger")
+                expect(ledger).to_be_hidden()
+                bounds=bar.bounding_box()
+                assert bounds["width"]<=390 and bounds["height"]<=72,bounds
+                assert height-(bounds["y"]+bounds["height"])<20,bounds
+                page.screenshot(path=str(out/(name+"-minstrel-collapsed.png")))
                 page.locator("audio").evaluate("(a)=>a.dataset.continuity='original'")
                 root.locator("[data-expand]").click()
                 expect(root.locator("[data-cover]")).to_be_visible()
+                expanded=ledger.bounding_box()
+                assert expanded["y"]>=0 and expanded["y"]+expanded["height"]<bounds["y"],(expanded,bounds)
+                assert abs(bar.bounding_box()["y"]-bounds["y"])<2
+                page.screenshot(path=str(out/(name+"-minstrel-expanded.png")))
+                root.locator("[data-close]").click()
+                expect(ledger).to_be_hidden()
+                root.locator("[data-expand]").click()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 root.locator("[data-track]").select_option("two")
                 expect(root.locator("[data-song]")).to_have_text("Castle at Dusk")

@@ -55,16 +55,21 @@ def policy(csp,collection):
 def panel(collection):
     if not collection.tracks:return ""
     payload=escape(json.dumps([t.__dict__ for t in collection.tracks],ensure_ascii=True,separators=(",",":")),quote=True)
-    return f'''<section class="minstrel" data-minstrel data-tracks="{payload}" hidden aria-label="The Minstrel's Collection">
-    <div class="minstrel-bar"><span class="minstrel-seal" aria-hidden="true">♫</span><div class="minstrel-now"><small>THE MINSTREL'S COLLECTION</small><strong data-song>Music of the realm</strong></div>
-    <div class="minstrel-transport"><button type="button" data-prev aria-label="Previous track">‹‹</button><button type="button" data-play>Play</button><button type="button" data-next aria-label="Next track">››</button><button type="button" data-expand aria-expanded="false" aria-controls="minstrel-ledger">Songbook</button></div></div>
+    return f'''<section class="minstrel" data-minstrel data-tracks="{payload}" hidden aria-label="The Royal Minstrel">
+    <div class="minstrel-bar"><button type="button" class="minstrel-play-dial" data-play aria-label="Play music">Play</button>
+    <div class="minstrel-grille" aria-hidden="true">♫</div><div class="minstrel-now"><small>THE ROYAL MINSTREL <span>♜</span></small><strong data-song>Music of the realm</strong></div>
+    <button type="button" class="minstrel-open" data-expand aria-expanded="false" aria-controls="minstrel-ledger"><span aria-hidden="true">♬</span>Songbook</button></div>
     <div class="minstrel-ledger" id="minstrel-ledger" hidden>
-    <div class="minstrel-art"><span data-art-fallback aria-hidden="true">♫</span><img data-cover hidden alt=""></div>
-    <div class="minstrel-details"><h2 data-title>Music of the realm</h2><p data-artist></p><label for="minstrel-track">Songbook</label><select id="minstrel-track" data-track></select>
-    <label for="minstrel-seek">Track position</label><input id="minstrel-seek" type="range" min="0" max="1" step="0.1" value="0" disabled data-seek><div class="minstrel-time"><span data-elapsed>0:00</span><span data-duration>—</span></div>
-    <div class="minstrel-settings"><label>Volume <input type="range" min="0" max="1" step=".05" value=".30" data-volume></label><button type="button" data-mute aria-pressed="false">Mute</button><button type="button" data-shuffle aria-pressed="false">Shuffle</button><label>Repeat <select data-repeat><option value="all">Collection</option><option value="one">Track</option><option value="off">Off</option></select></label></div>
+    <header class="minstrel-cabinet-head"><div><small>BY HONOUR AND LANCE</small><h2>The Royal Minstrel</h2><p>Music from the courts and lists</p></div><button type="button" data-close aria-label="Close songbook">×</button></header>
+    <div class="minstrel-cabinet-grille" aria-hidden="true"><span>♜ · ROYAL COLLECTION · ♜</span></div>
+    <div class="minstrel-record"><div class="minstrel-art"><span data-art-fallback aria-hidden="true">♫</span><img data-cover hidden alt=""></div><div><small>NOW PLAYING</small><h3 data-title>Music of the realm</h3><p data-artist></p></div></div>
+    <div class="minstrel-tuning" aria-hidden="true"><span>COURT</span><span>THE LISTS</span><span>REALM</span><i></i></div>
+    <div class="minstrel-details"><label for="minstrel-track">Songbook</label><select id="minstrel-track" data-track></select>
+    <div class="minstrel-transport"><button type="button" data-prev aria-label="Previous track">‹‹ Previous</button><button type="button" data-next aria-label="Next track">Next ››</button></div>
+    <div class="minstrel-position"><label for="minstrel-seek">Track position</label><input id="minstrel-seek" type="range" min="0" max="1" step="0.1" value="0" disabled data-seek><div class="minstrel-time"><span data-elapsed>0:00</span><span data-duration>—</span></div></div>
+    <div class="minstrel-settings"><label>Volume <output data-volume-label>30%</output><input type="range" min="0" max="1" step=".05" value=".30" data-volume></label><button type="button" data-mute aria-pressed="false">Mute</button><button type="button" data-shuffle aria-pressed="false">Shuffle</button><label>Repeat <select data-repeat><option value="all">Collection</option><option value="one">Track</option><option value="off">Off</option></select></label></div>
     </div></div><p data-music-status class="minstrel-status" role="status"></p><audio preload="none"></audio>
-    </section><script src="/static/minstrel.js" defer></script><script src="/static/chambers.js" defer></script>'''
+    </section><script src="/static/minstrel-v299l5.js" defer></script><script src="/static/chambers-v299l5.js" defer></script>'''
 
 def range_bytes(data,header):
     if header is None:return 200,data,(("Accept-Ranges","bytes"),)

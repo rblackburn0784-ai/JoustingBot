@@ -24,13 +24,14 @@ document.querySelectorAll("[data-minstrel]").forEach(root=>{
       playing:want,volume:Number(volume.value),muted:audio.muted,shuffle:shuffle.getAttribute("aria-pressed")==="true",
       repeat:repeat.value,expanded:!q(".minstrel-ledger").hidden,at:Date.now()}));}catch{}
   }
-  function controls(){play.textContent=want&&!blocked?"Pause":"Play";mute.textContent=audio.muted?"Unmute":"Mute";mute.setAttribute("aria-pressed",String(audio.muted));}
+  function controls(){play.textContent=want&&!blocked?"Pause":"Play";play.setAttribute("aria-label",want&&!blocked?"Pause music":"Play music");mute.textContent=audio.muted?"Unmute":"Mute";mute.setAttribute("aria-pressed",String(audio.muted));}
   function progress(){
     const duration=audio.duration;seek.disabled=!Number.isFinite(duration)||duration<=0;
     seek.max=String(seek.disabled?1:duration);if(!seek.disabled)seek.value=String(pendingTime??audio.currentTime);
     q("[data-elapsed]").textContent=clock(pendingTime??audio.currentTime);q("[data-duration]").textContent=clock(duration);
   }
-  function expanded(open){q(".minstrel-ledger").hidden=!open;q("[data-expand]").setAttribute("aria-expanded",String(open));}
+  function expanded(open){q(".minstrel-ledger").hidden=!open;q("[data-expand]").setAttribute("aria-expanded",String(open));root.classList.toggle("is-open",open);}
+  function volumeLabel(){q("[data-volume-label]").textContent=Math.round(Number(volume.value)*100)+"%";}
   async function start(){
     const ticket=++generation;want=true;blocked=false;status("");controls();state();
     try{await audio.play();}
@@ -74,9 +75,11 @@ document.querySelectorAll("[data-minstrel]").forEach(root=>{
   q("[data-prev]").addEventListener("click",()=>load(index-1,want));
   q("[data-next]").addEventListener("click",()=>next());
   q("[data-expand]").addEventListener("click",()=>{expanded(q(".minstrel-ledger").hidden);state();});
+  q("[data-close]").addEventListener("click",()=>{expanded(false);q("[data-expand]").focus();state();});
+  root.addEventListener("keydown",e=>{if(e.key==="Escape"&&!q(".minstrel-ledger").hidden){expanded(false);q("[data-expand]").focus();state();}});
   select.addEventListener("change",()=>load(tracks.findIndex(t=>t.id===select.value),want));
   seek.addEventListener("input",()=>{if(!seek.disabled){applySeek(Number(seek.value));}});
-  volume.addEventListener("input",()=>{audio.volume=Number(volume.value);state();});
+  volume.addEventListener("input",()=>{audio.volume=Number(volume.value);volumeLabel();state();});
   mute.addEventListener("click",()=>{audio.muted=!audio.muted;controls();state();});
   shuffle.addEventListener("click",()=>{shuffle.setAttribute("aria-pressed",String(shuffle.getAttribute("aria-pressed")!=="true"));state();});
   repeat.addEventListener("change",state);
@@ -89,7 +92,7 @@ document.querySelectorAll("[data-minstrel]").forEach(root=>{
     if(!blocked||!want||!e.isTrusted||root.contains(e.target)||e.target.closest('form[action="/logout"]'))return;
     start();
   },true);
-  expanded(saved.expanded===true);root.hidden=false;
+  expanded(false);volumeLabel();root.hidden=false;
   document.body.classList.add("has-minstrel");
   load(index,saved.playing!==false,pendingTime);
 });

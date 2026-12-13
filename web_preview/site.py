@@ -9,7 +9,7 @@ from services.asset_health import BASE
 from services.arenas import ARENAS
 from services.banner_art import BANNER_FILES
 
-VERSION="2.9.9l4"
+VERSION="2.9.9l5"
 ROOT=Path(__file__).resolve().parent
 NAV=(("/", "The Lists"),("/knight","Knight"),("/stable","Stables"),
      ("/armoury","Armoury"),("/arenas","Arenas"),("/training","Training"),
@@ -90,15 +90,15 @@ def layout(path,title,body,*,private=False,music=""):
     return (f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>{esc(title)} | The Grand Lists</title>
-<link rel="stylesheet" href="/static/lists.css"></head><body>
+<link rel="stylesheet" href="/static/lists-v299l5.css"></head><body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="masthead"><div class="topbar">
 <a class="brand" href="/"><span class="crest" aria-hidden="true">♜</span><span><small>BY HONOUR AND LANCE</small><strong>The Grand Lists</strong></span></a>
 <a class="access" href="{entrance}">{entrance_label} <span aria-hidden="true">›</span></a></div>
 {navigation}</header>
-{music}
 <main id="main" class="wrap">{body}</main>
 <footer><div><strong>The Grand Lists</strong><span>Honour • Skill • Glory</span></div><p>v{VERSION} · Grand Lists Acceptance · Private QA</p><a href="{account_link}">Account access</a></footer>
+{music}
 </body></html>''').encode("utf-8")
 
 def hero(title,kicker,key,copy):
@@ -171,7 +171,9 @@ class Preview:
         self.routes={"/":Response(200,"text/html; charset=utf-8",home())}
         self.routes.update({p:Response(200,"text/html; charset=utf-8",guide(p)) for p in PAGES})
         self.routes.update({p:Response(503,"text/html; charset=utf-8",access_page(p)) for p in ACCESS})
-        self.routes["/static/lists.css"]=Response(200,"text/css; charset=utf-8",(ROOT/"lists.css").read_bytes(),"public, max-age=3600")
+        css=(ROOT/"lists.css").read_bytes()
+        self.routes["/static/lists.css"]=Response(200,"text/css; charset=utf-8",css,"no-cache")
+        self.routes["/static/lists-v299l5.css"]=Response(200,"text/css; charset=utf-8",css,"public, max-age=3600")
         self.routes.update({p:Response(200,"image/webp",b,"public, max-age=3600") for p,b in load_art(root,strict=strict).items()})
         self.routes["/healthz"]=Response(200,"application/json",b'{"status":"ok","version":"2.9.9","role":"website-preview","gameplay":false,"registration":false}')
         self.routes["/readyz"]=Response(503,"application/json",b'{"status":"not_ready","gameplay":false,"registration":false}')
