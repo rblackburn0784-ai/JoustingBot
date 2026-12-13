@@ -11,6 +11,7 @@ from time import monotonic
 from urllib.parse import parse_qs,urlsplit
 import re
 import secrets
+import logging
 
 from web_preview.site import Preview,Response,layout,esc,hero
 from services.identity import IdentityError,canonical_discord_id
@@ -115,8 +116,24 @@ class Gates:
         try:
             identity=self.oauth.complete(query,jar.get(discord_oauth.BIND,""))
             token,account=self.store.login_verified_discord(identity,owner_id=self.owner_id)
-        except (IdentityError,ValueError):
-            return self.page("/login","Discord sign-in not completed",'<p>Sign in again with your existing approved Discord account. Invitation-only access remains in force.</p><a href="/auth/discord">Try Discord sign-in again</a> · <a href="/login">Other login methods</a>',403,clear)
+        except (IdentityError,ValueError) as exc:
+            reason=exc.reason if isinstance(exc,discord_oauth.OAuthError) else "account-not-approved"
+            logging.warning("Discord OAuth refused: %s",reason)
+            messages={
+                "missing-cookie":"The browser did not return the temporary sign-in cookie. Start again in the same normal browser tab, with cookies enabled.",
+                "expired-state":"The sign-in attempt expired or was already used. Start again.",
+                "binding-mismatch":"This callback belongs to a different browser sign-in attempt. Start again in one tab.",
+                "cancelled":"Discord sign-in was cancelled.",
+                "exchange-rejected":"Discord refused the token exchange. Check the Jousting Bot OAuth client credentials and exact redirect URI.",
+                "exchange-unavailable":"Discord token exchange is temporarily unavailable.",
+                "invalid-token":"Discord did not return a valid identity access token.",
+                "identity-rejected":"Discord refused the identity lookup.",
+                "identity-unavailable":"Discord identity lookup is temporarily unavailable.",
+                "invalid-identity":"Discord did not return a valid account identity.",
+                "account-not-approved":"Discord verified your identity, but this account does not have approved access to the realm."
+            }
+            message=messages.get(reason,"The Discord sign-in response was invalid. Start again.")
+            return self.page("/login","Discord sign-in not completed",'<section class="parchment knight-panel"><h1>Discord sign-in not completed</h1><p>'+esc(message)+'</p><p>Reference: <code>'+esc(reason)+'</code></p><a class="primary" href="/auth/discord">Try Discord sign-in again</a> · <a href="/login">Other login methods</a></section>',403,clear)
         self.store.logout(jar.get(SESSION,""))
         destination="/hall/council" if account.role=="admin" else "/hall"
         # Serve a same-origin landing page after the cross-site callback.

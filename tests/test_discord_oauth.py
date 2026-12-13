@@ -27,6 +27,8 @@ class DiscordOAuthTests(unittest.TestCase):
         self.assertEqual(f.complete(q,binding),"101")
         self.assertEqual([x[0] for x in calls],[EXCHANGE,IDENTITY])
         self.assertIn(b"code_verifier=",calls[0][1]["data"])
+        self.assertTrue(calls[0][1]["headers"]["Authorization"].startswith("Basic "))
+        self.assertNotIn(b"client_secret",calls[0][1]["data"])
         with self.assertRaises(OAuthError):f.complete(q,binding)
     def test_expiration_cancel_and_duplicate(self):
         now=[0]
@@ -37,6 +39,21 @@ class DiscordOAuthTests(unittest.TestCase):
         with self.assertRaises(OAuthError):f.complete("code=x&state="+s+"&state="+s,b)
         with self.assertRaises(OAuthError):f.complete("error=access_denied&state="+s,b)
         with self.assertRaises(OAuthError):f.complete("code=x&state="+s,b)
+    def test_safe_failure_reasons_and_provider_metadata(self):
+        from urllib.error import HTTPError
+        def fail(url,**kw):
+            raise HTTPError(url,401,"private provider payload",{},None)
+        f=Flow(CFG,request=fail)
+        url,b=f.start();state=parse_qs(urlsplit(url).query)["state"][0]
+        query="code=x&state="+state
+        with self.assertRaisesRegex(OAuthError,"missing-cookie"):f.complete(query,"")
+        with self.assertRaisesRegex(OAuthError,"binding-mismatch"):f.complete(query,"a"*43)
+        with self.assertRaisesRegex(OAuthError,"exchange-rejected"):f.complete(query,b)
+        with self.assertRaisesRegex(OAuthError,"expired-state"):f.complete(query,b)
+        f=Flow(CFG,request=lambda url,**kw:{"access_token":"a+b/c=","token_type":"Bearer","scope":"identify"} if url==EXCHANGE else {"id":"101"})
+        url,b=f.start();state=parse_qs(urlsplit(url).query)["state"][0]
+        self.assertEqual(f.complete("code=x&state="+state+"&scope=identify",b),"101")
+
     def test_unverified_provider_response(self):
         f=Flow(CFG,request=lambda *a,**k:{"access_token":"x","token_type":"Bearer","scope":"email"})
         url,b=f.start();s=parse_qs(urlsplit(url).query)["state"][0]

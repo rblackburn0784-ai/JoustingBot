@@ -17,7 +17,7 @@ class GatesHandler(Handler):
         try:
             app=self.server.gates
             if self.path=="/healthz" and not post:
-                self.deliver(Reply(Response(200,"application/json",json.dumps({"status":"ok","version":"2.9.9l2","gameplay":bool(getattr(app,"enabled",False)),"invitation_only":True}).encode())),head);return
+                self.deliver(Reply(Response(200,"application/json",json.dumps({"status":"ok","version":"2.9.9l3","gameplay":bool(getattr(app,"enabled",False)),"invitation_only":True}).encode())),head);return
             if self.headers.get("Host")!=app.origin.removeprefix("https://"):
                 self.deliver(Reply(Response(403,"text/plain",b"Unknown host")),head);return
             jar=cookies(self.headers.get("Cookie"))
@@ -26,7 +26,7 @@ class GatesHandler(Handler):
                 if post or head or len(self.path)>4608 or route.fragment or route.netloc or route.scheme:
                     reply=Reply(Response(405,"text/plain",b"Action unavailable"))
                 elif route.path==discord_oauth.START:
-                    reply=app.discord_start(jar) if not route.query else Reply(Response(400,"text/plain",b"Invalid request"))
+                    reply=app.discord_start(jar) # Ignore bounded tracking query; no redirect input is used.
                 else:reply=app.discord_callback(route.query,jar)
             elif post:
                 if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length",[]))!=1:
@@ -119,5 +119,5 @@ def run(env,port):
     gates=Gates(Preview(strict=env.get("JOUST_REQUIRE_FULL_ART")=="true",music_env=env),store,origin,
         enabled=env.get("JOUST_WEB_ACCOUNTS_ENABLED")=="true",owner_id=owner,oauth=oauth)
     with make_server(port,gates) as server:
-        logging.info("Grand Lists Discord OAuth 2.9.9l2 listening on port %s; accounts=%s; private combat enabled",server.server_port,gates.enabled)
+        logging.info("Grand Lists Discord OAuth 2.9.9l3 listening on port %s; accounts=%s; private combat enabled",server.server_port,gates.enabled)
         server.serve_forever()
